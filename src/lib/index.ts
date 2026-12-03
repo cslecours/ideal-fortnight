@@ -77,6 +77,7 @@ export {
   parseDataForms,
 } from "./xmpp/extensions/dataForms"
 export { buildDelay, type DelayInfo, parseDelay } from "./xmpp/extensions/delay"
+export { EME_NAMESPACES, type ExplicitMessageEncryption, emeElement, parseEme } from "./xmpp/extensions/eme"
 export { buildForwarded, type ForwardedStanza, parseForwarded } from "./xmpp/extensions/forwarding"
 export {
   hintElement,
@@ -136,6 +137,46 @@ export {
 } from "./xmpp/muc/MucPlugin"
 export { MucSubPlugin } from "./xmpp/muc/MucSubPlugin"
 export { Namespaces } from "./xmpp/namespaces"
+export {
+  type DecryptFromDeviceParams,
+  decryptOmemoPayload,
+  type EncryptForDeviceParams,
+  encryptOmemoPayload,
+  type GeneratedDeviceMaterial,
+  type OmemoCryptoEngine,
+  WebCryptoOmemoEngine,
+} from "./xmpp/omemo/OmemoCrypto"
+export {
+  type DecryptedOmemoMessage,
+  OmemoPlugin,
+  type OmemoPluginOptions,
+  type OmemoTrustPolicy,
+  type SendEncryptedMessageOptions,
+} from "./xmpp/omemo/OmemoPlugin"
+export {
+  InMemoryOmemoStore,
+  type OmemoKeyPair,
+  type OmemoPreKeyRecord,
+  type OmemoSessionRecord,
+  type OmemoSignedPreKeyRecord,
+  type OmemoStore,
+  type OmemoTrustState,
+} from "./xmpp/omemo/OmemoStore"
+export {
+  buildBundleElement,
+  buildDeviceListElement,
+  buildEncryptedElement,
+  buildSceEnvelope,
+  type OmemoBundle,
+  type OmemoDeviceInfo,
+  type OmemoEncryptedKey,
+  type OmemoEncryptedPayload,
+  parseBundleElement,
+  parseDeviceListElement,
+  parseEncryptedElement,
+  parseSceEnvelope,
+  type SceEnvelope,
+} from "./xmpp/omemo/omemoElements"
 export {
   type AvatarData,
   type AvatarDimensions,

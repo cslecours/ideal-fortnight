@@ -72,4 +72,9 @@ export const Namespaces = {
   REPLY: "urn:xmpp:reply:0",
   FALLBACK: "urn:xmpp:fallback:0",
   RETRACT: "urn:xmpp:message-retract:1",
+  EME: "urn:xmpp:eme:0",
+  OMEMO: "urn:xmpp:omemo:2",
+  OMEMO_DEVICES: "urn:xmpp:omemo:2:devices",
+  OMEMO_BUNDLES: "urn:xmpp:omemo:2:bundles",
+  SCE: "urn:xmpp:sce:1",
 }

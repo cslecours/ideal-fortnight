@@ -52,7 +52,14 @@ export { Namespaces } from "./xmpp/namespaces"
 export { enableCarbon, withCarbons } from "./xmpp/plugins/Carbon"
 export { ChatStatesPlugin } from "./xmpp/plugins/ChatStates"
 export { MessageArchiveManagementPlugin, type QueryOptions, type QueryResult } from "./xmpp/plugins/MessageArchive"
-export { resumeStream, SM_NAMESPACE, type StreamManagementContext, withStreamManagement } from "./xmpp/plugins/StreamManagement"
+export {
+  resumeStream,
+  SM_NAMESPACE,
+  type StreamManagementContext,
+  type StreamManagementOptions,
+  StreamManagementPlugin,
+  withStreamManagement,
+} from "./xmpp/plugins/StreamManagement"
 export { VCardTempPlugin } from "./xmpp/plugins/VCardPlugin"
 export { Roster, type RosterItem } from "./xmpp/roster/RosterPlugin"
 export {

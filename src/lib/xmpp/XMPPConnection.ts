@@ -63,6 +63,7 @@ export class XMPPConnection implements XMPPPluginAPI {
   private streamError$ = new Subject<StreamError>()
   private iqHandlers: Array<{ criteria: IqHandlerCriteria; handler: IqHandler }> = []
   private presenceExtensions: Array<() => XmlElement | undefined> = []
+  private streamResumeHook?: () => Promise<boolean>
 
   private manualDisconnect = false
   private lastConnectOptions?: ConnectOptions
@@ -211,6 +212,15 @@ export class XMPPConnection implements XMPPPluginAPI {
       const idx = this.presenceExtensions.indexOf(provider)
       if (idx !== -1) {
         this.presenceExtensions.splice(idx, 1)
+      }
+    }
+  }
+
+  public registerStreamResumeHook(hook: () => Promise<boolean>): () => void {
+    this.streamResumeHook = hook
+    return () => {
+      if (this.streamResumeHook === hook) {
+        this.streamResumeHook = undefined
       }
     }
   }
@@ -371,8 +381,15 @@ export class XMPPConnection implements XMPPPluginAPI {
       await doAuth(this, mechanisms, auth)
       await this.requestFeatures(auth)
 
-      const jid = await this.doBind(auth)
-      if (jid) this.jid = jid
+      let resumed = false
+      if (this.streamResumeHook) {
+        resumed = await this.streamResumeHook()
+      }
+
+      if (!resumed) {
+        const jid = await this.doBind(auth)
+        if (jid) this.jid = jid
+      }
 
       this.reconnectAttempt = 0
       this.status$.next(XMPPConnectionState.Connected)
@@ -402,6 +419,11 @@ export class XMPPConnection implements XMPPPluginAPI {
   private internalSend(element: XmlElement) {
     this.websocket.send(render(element))
     this.outgoingMessage$.next(element)
+  }
+
+  /** Send a non-stanza control element or replayed stanza without triggering outgoing stanza hooks. */
+  public sendRaw(element: XmlElement) {
+    this.websocket.send(render(element))
   }
 
   sendMessage(attrs: { to: string; type: string }, children?: XmlNode): void {

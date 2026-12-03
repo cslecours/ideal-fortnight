@@ -1,10 +1,99 @@
+import { BehaviorSubject, Subject } from "rxjs"
 import { describe, expect, it, vi } from "vitest"
+import type { Websocket } from "../../websocket/websocket"
+import { ConnectionStatus } from "../../websocket/websocket.models"
+import { createElement } from "../../xml/createElement"
 import { parseXml } from "../../xml/parseXml"
 import { render } from "../../xml/render"
 import type { XmlElement } from "../../xml/xmlElement"
-import { type XMPPConnection, XMPPConnectionState } from "../XMPPConnection"
+import { XMPPConnection, XMPPConnectionState } from "../XMPPConnection"
 import { StanzaError } from "../xmpp.errors"
-import { incrementHandledCount, parseSmEnabled, parseSmFailed, SM_NAMESPACE, withStreamManagement } from "./StreamManagement"
+import {
+  incrementHandledCount,
+  parseSmEnabled,
+  parseSmFailed,
+  SM_NAMESPACE,
+  StreamManagementPlugin,
+  withStreamManagement,
+} from "./StreamManagement"
+
+class FakeWebsocket {
+  private _status$ = new BehaviorSubject<ConnectionStatus>(ConnectionStatus.Closed)
+  private _message$ = new Subject<string>()
+  public sent: string[] = []
+
+  get connectionStatus$() {
+    return this._status$.asObservable()
+  }
+
+  get message$() {
+    return this._message$.asObservable()
+  }
+
+  get isOpen() {
+    return this._status$.value === ConnectionStatus.Open
+  }
+
+  connect() {
+    this._status$.next(ConnectionStatus.Connecting)
+    queueMicrotask(() => {
+      this._status$.next(ConnectionStatus.Open)
+    })
+  }
+
+  send(data: string) {
+    this.sent.push(data)
+  }
+
+  close() {
+    if (this._status$.value !== ConnectionStatus.Closed) {
+      this._status$.next(ConnectionStatus.Closed)
+    }
+  }
+
+  dropConnection() {
+    this._status$.next(ConnectionStatus.Closed)
+  }
+
+  receive(xml: string) {
+    this._message$.next(xml)
+  }
+}
+
+async function flush(count = 6) {
+  for (let i = 0; i < count; i++) {
+    await Promise.resolve()
+  }
+}
+
+async function connectAndEnableSm(ws: FakeWebsocket, conn: XMPPConnection, smId = "sm-session-1") {
+  const connectPromise = conn.connect({
+    url: "wss://example.com/ws",
+    auth: { domain: "example.com", authcid: "alice", pass: "secret", resource: "web" },
+  })
+  await flush()
+  ws.receive(
+    '<stream:features xmlns:stream="http://etherx.jabber.org/streams"><mechanisms xmlns="urn:ietf:params:xml:ns:xmpp-sasl"><mechanism>PLAIN</mechanism></mechanisms></stream:features>'
+  )
+  await flush()
+  ws.receive('<success xmlns="urn:ietf:params:xml:ns:xmpp-sasl"/>')
+  await flush()
+  ws.receive(
+    `<stream:features xmlns:stream="http://etherx.jabber.org/streams"><bind xmlns="urn:ietf:params:xml:ns:xmpp-bind"/><sm xmlns="${SM_NAMESPACE}"/></stream:features>`
+  )
+  await flush()
+  const bindIq = parseXml(ws.sent.at(-1) ?? "")
+  ws.receive(
+    `<iq xmlns="jabber:client" type="result" id="${bindIq.getAttribute("id")}"><bind xmlns="urn:ietf:params:xml:ns:xmpp-bind"><jid>alice@example.com/web</jid></bind></iq>`
+  )
+  await connectPromise
+  await flush()
+
+  // Answer <enable/>
+  expect(ws.sent.at(-1)).toBe(`<enable xmlns="${SM_NAMESPACE}" resume="true"/>`)
+  ws.receive(`<enabled xmlns="${SM_NAMESPACE}" id="${smId}" resume="true" max="300"/>`)
+  await flush()
+}
 
 function createMockConnection(features: { name: string; xmlns: string | null; value: ChildNode[] }[] = []) {
   const incomingHandlers: Array<{
@@ -165,5 +254,169 @@ describe("StreamManagement", () => {
     expect(sent).toHaveLength(1)
     expect(errorSpy).toHaveBeenCalled()
     errorSpy.mockRestore()
+  })
+
+  it("tracks outbound unacked queue, sends proactive <r/> at threshold, and prunes on <a/>", async () => {
+    const ws = new FakeWebsocket()
+    const conn = new XMPPConnection(ws as unknown as Websocket)
+    const onAck = vi.fn()
+    const sm = new StreamManagementPlugin(conn, { requestAckThreshold: 2, onAck })
+
+    await connectAndEnableSm(ws, conn)
+    ws.sent.length = 0
+
+    conn.sendMessage({ to: "bob@example.com", type: "chat" }, createElement("body", {}, "msg 1"))
+    expect(sm.unackedStanzas).toHaveLength(1)
+    expect(ws.sent).toHaveLength(1)
+
+    // 2nd stanza triggers automatic <r/>
+    conn.sendMessage({ to: "bob@example.com", type: "chat" }, createElement("body", {}, "msg 2"))
+    expect(sm.unackedStanzas).toHaveLength(2)
+    expect(ws.sent).toHaveLength(3)
+    expect(ws.sent[2]).toBe(`<r xmlns="${SM_NAMESPACE}"/>`)
+
+    // Server acknowledges h=1 -> 1 stanza pruned, 1 remains unacked
+    ws.receive(`<a xmlns="${SM_NAMESPACE}" h="1"/>`)
+    expect(sm.unackedStanzas).toHaveLength(1)
+    expect(onAck).toHaveBeenCalledTimes(1)
+    expect(onAck.mock.calls[0][0]).toHaveLength(1)
+    expect(onAck.mock.calls[0][1]).toBe(1)
+
+    // Server acknowledges h=2 -> queue empty
+    ws.receive(`<a xmlns="${SM_NAMESPACE}" h="2"/>`)
+    expect(sm.unackedStanzas).toHaveLength(0)
+
+    sm.dispose()
+  })
+
+  it("resumes stream on reconnect (skipping bind) and replays unacknowledged stanzas without double-counting", async () => {
+    const ws = new FakeWebsocket()
+    const conn = new XMPPConnection(ws as unknown as Websocket)
+    const onResumed = vi.fn()
+    const outgoingObserved: XmlElement[] = []
+    conn.onOutgoingMessage({ tagName: "message" }, (el) => outgoingObserved.push(el))
+    const sm = new StreamManagementPlugin(conn, { requestAckThreshold: 0, onResumed })
+
+    await connectAndEnableSm(ws, conn, "resume-id-42")
+    ws.sent.length = 0
+
+    // Receive 2 inbound stanzas and send 3 outbound stanzas (only 1 acked before drop)
+    ws.receive('<message xmlns="jabber:client" from="bob@example.com"><body>in-1</body></message>')
+    ws.receive('<presence xmlns="jabber:client" from="bob@example.com/mob"/>')
+    conn.sendMessage({ to: "bob@example.com", type: "chat" }, createElement("body", {}, "out-1"))
+    conn.sendMessage({ to: "bob@example.com", type: "chat" }, createElement("body", {}, "out-2"))
+    conn.sendMessage({ to: "bob@example.com", type: "chat" }, createElement("body", {}, "out-3"))
+    expect(outgoingObserved).toHaveLength(3)
+
+    // Unexpected connection drop (not manual disconnect)
+    ws.dropConnection()
+    await flush()
+    ws.sent.length = 0
+
+    // Reconnect: should send <resume h="2" previd="resume-id-42"/> and skip <bind>
+    const reconnectPromise = conn.connect({
+      url: "wss://example.com/ws",
+      auth: { domain: "example.com", authcid: "alice", pass: "secret", resource: "web" },
+    })
+    await flush()
+    ws.receive(
+      '<stream:features xmlns:stream="http://etherx.jabber.org/streams"><mechanisms xmlns="urn:ietf:params:xml:ns:xmpp-sasl"><mechanism>PLAIN</mechanism></mechanisms></stream:features>'
+    )
+    await flush()
+    ws.receive('<success xmlns="urn:ietf:params:xml:ns:xmpp-sasl"/>')
+    await flush()
+    ws.receive(
+      `<stream:features xmlns:stream="http://etherx.jabber.org/streams"><bind xmlns="urn:ietf:params:xml:ns:xmpp-bind"/><sm xmlns="${SM_NAMESPACE}"/></stream:features>`
+    )
+    await flush()
+
+    expect(ws.sent.at(-1)).toBe(`<resume xmlns="${SM_NAMESPACE}" h="2" previd="resume-id-42"/>`)
+
+    // Server confirms resumption with h="1" (out-1 received, out-2 & out-3 lost)
+    ws.receive(`<resumed xmlns="${SM_NAMESPACE}" h="1" previd="resume-id-42"/>`)
+    await reconnectPromise
+    await flush()
+
+    // Bind was skipped and JID preserved; out-2 & out-3 replayed; no <enable/> resent
+    expect(conn.jid).toBe("alice@example.com/web")
+    expect(ws.sent.some((s) => s.includes("<bind"))).toBe(false)
+    expect(ws.sent.some((s) => s.includes("<enable"))).toBe(false)
+    const replayed = ws.sent.filter((s) => s.includes("<body>out-"))
+    expect(replayed).toHaveLength(2)
+    expect(replayed[0]).toContain("out-2")
+    expect(replayed[1]).toContain("out-3")
+
+    // Replayed stanzas must NOT have been double-counted or re-emitted to outgoingMessage$
+    expect(outgoingObserved).toHaveLength(3)
+    expect(sm.outgoingCount).toBe(3)
+    expect(sm.unackedStanzas).toHaveLength(2)
+    expect(onResumed).toHaveBeenCalledWith({ previd: "resume-id-42", h: 1, replayedCount: 2 })
+
+    sm.dispose()
+  })
+
+  it("falls back to bind and fresh <enable/> when <resume/> fails with <failed/>", async () => {
+    const ws = new FakeWebsocket()
+    const conn = new XMPPConnection(ws as unknown as Websocket)
+    const sm = new StreamManagementPlugin(conn, { requestAckThreshold: 0 })
+
+    await connectAndEnableSm(ws, conn, "expired-id")
+    ws.dropConnection()
+    await flush()
+    ws.sent.length = 0
+
+    const reconnectPromise = conn.connect({
+      url: "wss://example.com/ws",
+      auth: { domain: "example.com", authcid: "alice", pass: "secret", resource: "web" },
+    })
+    await flush()
+    ws.receive(
+      '<stream:features xmlns:stream="http://etherx.jabber.org/streams"><mechanisms xmlns="urn:ietf:params:xml:ns:xmpp-sasl"><mechanism>PLAIN</mechanism></mechanisms></stream:features>'
+    )
+    await flush()
+    ws.receive('<success xmlns="urn:ietf:params:xml:ns:xmpp-sasl"/>')
+    await flush()
+    ws.receive(
+      `<stream:features xmlns:stream="http://etherx.jabber.org/streams"><bind xmlns="urn:ietf:params:xml:ns:xmpp-bind"/><sm xmlns="${SM_NAMESPACE}"/></stream:features>`
+    )
+    await flush()
+
+    expect(ws.sent.at(-1)).toBe(`<resume xmlns="${SM_NAMESPACE}" h="0" previd="expired-id"/>`)
+
+    // Server rejects resumption
+    ws.receive(`<failed xmlns="${SM_NAMESPACE}"><item-not-found xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/></failed>`)
+    await flush()
+
+    // Should fall back to resource bind
+    const bindIq = parseXml(ws.sent.at(-1) ?? "")
+    expect(bindIq.tagName).toBe("iq")
+    expect(bindIq.getElementsByTagName("bind").length).toBe(1)
+
+    ws.receive(
+      `<iq xmlns="jabber:client" type="result" id="${bindIq.getAttribute("id")}"><bind xmlns="urn:ietf:params:xml:ns:xmpp-bind"><jid>alice@example.com/web2</jid></bind></iq>`
+    )
+    await reconnectPromise
+    await flush()
+
+    expect(conn.jid).toBe("alice@example.com/web2")
+    expect(ws.sent.at(-1)).toBe(`<enable xmlns="${SM_NAMESPACE}" resume="true"/>`)
+
+    sm.dispose()
+  })
+
+  it("clears resumable state on explicit disconnect()", async () => {
+    const ws = new FakeWebsocket()
+    const conn = new XMPPConnection(ws as unknown as Websocket)
+    const sm = new StreamManagementPlugin(conn)
+
+    await connectAndEnableSm(ws, conn, "clean-close-id")
+    expect(sm.context.id).toBe("clean-close-id")
+
+    await conn.disconnect()
+    expect(sm.context.id).toBeUndefined()
+    expect(sm.context.enabled).toBe(false)
+    expect(sm.context.resume).toBe(false)
+
+    sm.dispose()
   })
 })

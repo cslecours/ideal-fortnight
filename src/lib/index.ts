@@ -70,6 +70,13 @@ export {
 } from "./xmpp/plugins/Carbon"
 export { ChatStatesPlugin } from "./xmpp/plugins/ChatStates"
 export {
+  type ClientState,
+  ClientStatePlugin,
+  csiActiveElement,
+  csiInactiveElement,
+  type VisibilityDocument,
+} from "./xmpp/plugins/ClientStatePlugin"
+export {
   type ArchivedMessage,
   MessageArchiveManagementPlugin,
   parseMamResult,

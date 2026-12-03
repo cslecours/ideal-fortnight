@@ -1,8 +1,10 @@
-let myCrypto: typeof crypto
-if (typeof crypto === "undefined") {
-  myCrypto = require("node:crypto").webcrypto
-} else {
-  myCrypto = crypto
+async function getCrypto(): Promise<Crypto> {
+  if (typeof globalThis.crypto !== "undefined") {
+    return globalThis.crypto
+  }
+  const nodeCryptoModule = "node:crypto"
+  const nodeCrypto = await import(/* @vite-ignore */ nodeCryptoModule)
+  return nodeCrypto.webcrypto as Crypto
 }
 
 function str2ab(str: string) {
@@ -33,5 +35,6 @@ export const ab2str = (arraybuffer: ArrayBuffer): string => {
 }
 
 export const sha1 = async (str: string) => {
-  return ab2str(await myCrypto.subtle.digest("SHA-1", str2ab(str)))
+  const webCrypto = await getCrypto()
+  return ab2str(await webCrypto.subtle.digest("SHA-1", str2ab(str)))
 }

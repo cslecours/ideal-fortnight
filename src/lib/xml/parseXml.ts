@@ -9,7 +9,11 @@ function getDomParser(): DOMParser {
 }
 
 export function parseXml(xml: string): Element {
-  return getDomParser().parseFromString(xml, "text/xml").firstChild as Element
+  const doc = getDomParser().parseFromString(xml, "text/xml")
+  if (!doc.documentElement) {
+    throw new Error("Failed to parse XML: missing root element")
+  }
+  return doc.documentElement
 }
 
 export function isElement(node: Node | null): node is Element {

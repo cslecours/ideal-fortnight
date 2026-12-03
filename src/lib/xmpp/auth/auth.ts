@@ -4,7 +4,7 @@ import { Namespaces } from "../namespaces"
 import type { XMPPPluginAPI } from "../XMPP.api"
 import { SASLError } from "../xmpp.errors"
 import type { AuthData } from "./auth.models"
-import { plainAuthChallenge, xOauth2Challenge } from "./sasl"
+import { anonymousAuthChallenge, plainAuthChallenge, xOauth2Challenge } from "./sasl"
 import { createScramSession, type ScramMechanism } from "./scram"
 import { authResponseStanza, authStanza } from "./XmlAuthMessages"
 
@@ -54,7 +54,19 @@ async function doScramAuth(xmpp: XMPPPluginAPI, mechanism: ScramMechanism, auth:
 }
 
 export async function doAuth(xmpp: XMPPPluginAPI, mechanisms: string[], auth: AuthData) {
-  const singleStepMechanisms: Record<string, typeof plainAuthChallenge> = {
+  const wantsAnonymous = auth.anonymous === true || (!auth.authcid && !auth.pass)
+  if (wantsAnonymous) {
+    if (!mechanisms.includes("ANONYMOUS")) {
+      throw new SASLError("no-supported-mechanism")
+    }
+    const reply = await xmpp.sendAsync(authStanza("ANONYMOUS", anonymousAuthChallenge(auth)), parseSaslReply)
+    if (reply.type === "success") {
+      return true
+    }
+    throw new SASLError("unexpected-sasl-response")
+  }
+
+  const singleStepMechanisms: Record<string, (data: AuthData) => string | undefined> = {
     PLAIN: plainAuthChallenge,
     "X-OAUTH2": xOauth2Challenge,
   }

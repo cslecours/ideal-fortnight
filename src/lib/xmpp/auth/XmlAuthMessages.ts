@@ -10,7 +10,7 @@ export function closeStanza() {
   return h("close", { xmlns: Namespaces.FRAMING })
 }
 
-export function authStanza(mechanism: string, children: XmlNode) {
+export function authStanza(mechanism: string, children?: XmlNode) {
   return h("auth", { xmlns: Namespaces.SASL, mechanism }, children)
 }
 

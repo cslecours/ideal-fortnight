@@ -69,9 +69,11 @@ export async function createScramSession(mechanism: ScramMechanism, auth: AuthDa
   const { algorithm, lengthBytes } = HASH_CONFIG[mechanism]
   const clientNonce = nonceOverride ?? bytesToB64(await randomBytes(18))
 
-  const includeAuthzid = !!auth.authzid && auth.authzid !== `${auth.authcid}@${auth.domain}`
+  const authcid = auth.authcid ?? ""
+  const pass = auth.pass ?? ""
+  const includeAuthzid = !!auth.authzid && auth.authzid !== `${authcid}@${auth.domain}`
   const gs2Header = includeAuthzid && auth.authzid ? `n,a=${escapeSaslName(auth.authzid)},` : "n,,"
-  const clientFirstMessageBare = `n=${escapeSaslName(auth.authcid)},r=${clientNonce}`
+  const clientFirstMessageBare = `n=${escapeSaslName(authcid)},r=${clientNonce}`
   const clientFirstMessage = gs2Header + clientFirstMessageBare
 
   let expectedServerSignature: Uint8Array | undefined
@@ -86,7 +88,7 @@ export async function createScramSession(mechanism: ScramMechanism, auth: AuthDa
       const saltB64 = attrs.s
       const iterations = attrs.i ? Number.parseInt(attrs.i, 10) : Number.NaN
 
-      if (!serverNonce || !serverNonce.startsWith(clientNonce) || serverNonce.length <= clientNonce.length) {
+      if (!serverNonce?.startsWith(clientNonce) || serverNonce.length <= clientNonce.length) {
         throw new SASLError("invalid-server-nonce")
       }
       if (!saltB64 || !Number.isInteger(iterations) || iterations < 1) {
@@ -94,7 +96,7 @@ export async function createScramSession(mechanism: ScramMechanism, auth: AuthDa
       }
 
       const salt = b64ToBytes(saltB64)
-      const passwordBytes = toUtf8Bytes(auth.pass.normalize("NFKC"))
+      const passwordBytes = toUtf8Bytes(pass.normalize("NFKC"))
       const saltedPassword = await pbkdf2(algorithm, passwordBytes, salt, iterations, lengthBytes)
 
       const clientKey = await hmac(algorithm, saltedPassword, toUtf8Bytes("Client Key"))

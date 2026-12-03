@@ -101,18 +101,21 @@ export class ChatMessage extends LitElement {
     }
 
     .bubble {
-      padding: 0.5rem 0.78rem;
+      padding: 0.48rem 0.78rem;
       border-radius: var(--chat-bubble-radius);
       background: var(--chat-bubble-other);
       color: var(--chat-bubble-other-text);
       border: 1px solid var(--border-subtle);
       box-shadow: var(--shadow-sm);
       word-break: break-word;
-      white-space: pre-wrap;
       font-size: 0.9rem;
       line-height: 1.45;
       transition: box-shadow 0.2s ease;
       max-width: 100%;
+    }
+
+    .body {
+      white-space: pre-wrap;
     }
 
     .row.mine .bubble {
@@ -426,7 +429,7 @@ export class ChatMessage extends LitElement {
                   : nothing
               }
               ${m.retracted ? html`<span>This message was retracted</span>` : nothing}
-              ${showBody ? html`<div>${m.body}</div>` : nothing}
+              ${showBody ? html`<div class="body">${m.body}</div>` : nothing}
               ${this.renderOob()}
               <div class="meta">
                 ${m.edited && !m.retracted ? html`<span>(edited)</span>` : nothing}

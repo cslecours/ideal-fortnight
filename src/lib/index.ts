@@ -121,7 +121,14 @@ export {
   receiptReceivedElement,
   receiptRequestElement,
 } from "./xmpp/plugins/ChatMarkersPlugin"
-export { ChatStatesPlugin } from "./xmpp/plugins/ChatStates"
+export {
+  type ChatState,
+  type ChatStateEvent,
+  ChatStatesPlugin,
+  type ChatStatesPluginOptions,
+  chatStateElement,
+  parseChatState,
+} from "./xmpp/plugins/ChatStates"
 export {
   type ClientState,
   ClientStatePlugin,

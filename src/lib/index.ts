@@ -106,6 +106,21 @@ export {
   privateCarbonHint,
   withCarbons,
 } from "./xmpp/plugins/Carbon"
+export {
+  type ChatMarkerEvent,
+  ChatMarkersPlugin,
+  type ChatMarkersPluginOptions,
+  type ChatMarkerType,
+  chatMarkerElement,
+  type DeliveryReceiptEvent,
+  hasReceiptRequest,
+  isMarkable,
+  markableElement,
+  parseChatMarker,
+  parseDeliveryReceipt,
+  receiptReceivedElement,
+  receiptRequestElement,
+} from "./xmpp/plugins/ChatMarkersPlugin"
 export { ChatStatesPlugin } from "./xmpp/plugins/ChatStates"
 export {
   type ClientState,

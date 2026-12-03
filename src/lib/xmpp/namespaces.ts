@@ -60,4 +60,7 @@ export const Namespaces = {
   HTTP_UPLOAD: "urn:xmpp:http:upload:0",
   OOB: "jabber:x:oob",
   SID: "urn:xmpp:sid:0",
+  CHAT_MARKERS: "urn:xmpp:chat-markers:0",
+  RECEIPTS: "urn:xmpp:receipts",
+  HINTS: "urn:xmpp:hints",
 }

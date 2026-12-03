@@ -1,6 +1,6 @@
 import { css, html, LitElement } from "lit"
 import { customElement, property } from "lit/decorators.js"
-import type { RosterItem } from "../../../lib/xmpp/roster/RosterPlugin"
+import type { RosterItem } from "../../../lib/index"
 import "./RosterItem"
 
 @customElement("roster-list")
@@ -22,11 +22,12 @@ export class RosterList extends LitElement {
           html`
           <roster-item @click=${() => this.dispatchEvent(new CustomEvent<string>("selected", { detail: item.jid }))} 
             ?selected=${this.jid === item.jid} 
-            .name=${item.name} 
+            .name=${item.name || item.jid} 
             .jid=${item.jid} 
+            .presence=${item.presence ?? ""}
             .status=${item.status ?? ""}
             >
-            ${item.name}
+            ${item.name || item.jid}
           </roster-item>`
       )}`
   }

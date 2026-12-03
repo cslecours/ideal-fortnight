@@ -78,3 +78,48 @@ button {
     --color: var(--button-text-color);
   }
 }
+
+.subscription-requests {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: var(--padding-base);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.subscription-requests-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.subscription-request-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--button-border-radius);
+}
+
+.subscription-request-jid {
+  font-size: 0.9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.subscription-request-status {
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+
+.subscription-request-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.subscription-request-actions button {
+  flex: 1;
+}

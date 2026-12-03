@@ -10,6 +10,8 @@ import {
   DiscoPlugin,
   getBareJidFromJid,
   MessageArchiveManagementPlugin,
+  PresencePlugin,
+  type PresenceShow,
   parseDelay,
   parseForwarded,
   parseJid,
@@ -17,6 +19,7 @@ import {
   type QueryResult,
   render,
   Roster,
+  type RosterCacheSnapshot,
   type RosterItem,
   StreamManagementPlugin,
   XMPPConnection,
@@ -27,6 +30,18 @@ import "./AuthForm"
 import "./Roster/RosterList"
 import "./ChatMessage"
 import "./DiscoServerSection"
+
+const ROSTER_CACHE_KEY = "xmpp-roster-cache"
+
+function loadCachedRoster(): RosterCacheSnapshot | undefined {
+  try {
+    const raw = localStorage.getItem(ROSTER_CACHE_KEY)
+    if (!raw) return undefined
+    return JSON.parse(raw) as RosterCacheSnapshot
+  } catch {
+    return undefined
+  }
+}
 
 interface ChatEntry {
   id: string
@@ -51,8 +66,8 @@ export class AppComponent extends LitElement {
   @state() activeView: "chat" | "disco" = "chat"
   @state() lastError = ""
   @state() carbonsEnabled = false
+  @state() pendingSubscriptions: Array<{ jid: string; status?: string }> = []
   @state() smSummary = { enabled: false, id: undefined as string | undefined, incoming: 0, outgoing: 0, unacked: 0, resumedCount: 0 }
-  presenceData = new Map<string, [string, string]>()
 
   streamManagementPlugin = new StreamManagementPlugin(this.connection, {
     requestAckThreshold: 5,
@@ -64,7 +79,8 @@ export class AppComponent extends LitElement {
       this.syncSmSummary()
     },
   })
-  rosterPlugin = new Roster(this.connection)
+  rosterPlugin = new Roster(this.connection, loadCachedRoster())
+  presencePlugin = new PresencePlugin(this.connection)
   discoPlugin = new DiscoPlugin(this.connection)
   carbonsPlugin = new CarbonsPlugin(this.connection, {
     disco: this.discoPlugin,
@@ -116,17 +132,23 @@ export class AppComponent extends LitElement {
       }
 
       const from = el.getAttribute("from") ?? undefined
-      if (from && this.jid === getBareJidFromJid(from)) {
-        this.messages = [
-          ...this.messages,
-          {
-            id: el.getAttribute("id") ?? "",
-            stamp: parseDelay(el)?.stamp ?? new Date(),
-            from,
-            to: el.getAttribute("to") ?? undefined,
-            body,
-          },
-        ]
+      if (from) {
+        const fromBareJid = getBareJidFromJid(from)
+        if (!this.jid) {
+          this.jid = fromBareJid
+        }
+        if (this.jid === fromBareJid) {
+          this.messages = [
+            ...this.messages,
+            {
+              id: el.getAttribute("id") ?? "",
+              stamp: parseDelay(el)?.stamp ?? new Date(),
+              from,
+              to: el.getAttribute("to") ?? undefined,
+              body,
+            },
+          ]
+        }
       }
     })
 
@@ -134,35 +156,37 @@ export class AppComponent extends LitElement {
       this.lastError = err.message
     })
 
-    this.connection.on({ tagName: "presence", xmlns: "jabber:client" }, (el) => {
-      const jid = el.getAttribute("from")
-      if (jid && this.roster.find((e) => e.jid === jid)) {
-        this.rosterPlugin.authorizeSubscription(jid)
+    this.presencePlugin.onSubscriptionRequest((fromBareJid, status) => {
+      if (this.roster.find((e) => e.jid === fromBareJid)) {
+        this.rosterPlugin.authorizeSubscription(fromBareJid)
+        return
+      }
+      if (!this.pendingSubscriptions.some((req) => req.jid === fromBareJid)) {
+        this.pendingSubscriptions = [...this.pendingSubscriptions, { jid: fromBareJid, status }]
       }
     })
 
-    this.connection.on({ tagName: "presence", xmlns: "jabber:client" }, (el: Element) => {
-      const jid = el.getAttribute("from")
-      const type = el.getAttribute("type")
-
-      if (jid) {
-        console.log("SETTING", getBareJidFromJid(jid), type, el.innerHTML)
-        this.presenceData.set(getBareJidFromJid(jid), [type ?? "", type ?? ""])
-      }
+    this.presencePlugin.onPresence(() => {
+      this.requestUpdate()
     })
 
-    this.rosterPlugin.onRosterPush((item, list) => {
+    this.rosterPlugin.onRosterPush(() => {
       this.roster = this.rosterPlugin.state
+      this.reconcilePendingSubscriptions()
+      this.saveCachedRoster()
     })
 
     this.connection.onConnectionStatusChange((status) => {
       this.status = status.toString()
       if (status !== "connected") {
         this.presence = ""
+        this.pendingSubscriptions = []
       }
       if (status === "connected") {
         this.rosterPlugin.getRoster().then((list) => {
           this.roster = list
+          this.reconcilePendingSubscriptions()
+          this.saveCachedRoster()
           const firstJid = this.roster.find(Boolean)?.jid
           if (firstJid) {
             this.updateJid(firstJid)
@@ -170,7 +194,7 @@ export class AppComponent extends LitElement {
         })
         this.presence = "chat"
         this.discoPlugin.ready.then(() => {
-          this.connection.sendPresence()
+          this.presencePlugin.setPresence()
         })
       }
     })
@@ -221,10 +245,19 @@ export class AppComponent extends LitElement {
 
   disconnectedCallback(): void {
     this.carbonsPlugin.dispose()
+    this.presencePlugin.dispose()
     this.streamManagementPlugin.dispose()
     this.discoPlugin.dispose()
     this.connection.unsubscribe()
     this.listObserver?.disconnect()
+  }
+
+  private saveCachedRoster() {
+    try {
+      localStorage.setItem(ROSTER_CACHE_KEY, JSON.stringify(this.rosterPlugin.getCacheSnapshot()))
+    } catch {
+      // ignore storage quota errors
+    }
   }
 
   private handleCarbonMessage(carbon: CarbonMessage) {
@@ -363,9 +396,14 @@ export class AppComponent extends LitElement {
   }
 
   private renderChatHeader() {
+    const contact = this.roster.find((c) => c.jid === this.jid)
+    const bestPresence = this.jid ? this.presencePlugin.getBestPresence(this.jid) : undefined
+    const resources = this.jid ? this.presencePlugin.getResources(this.jid) : []
+    const presenceLabel = bestPresence ? `${bestPresence.show ?? "online"}${bestPresence.status ? ` — ${bestPresence.status}` : ""} (${resources.length})` : "offline"
+
     return html`
     <div style="flex: 1; align-self: center; display: flex; justify-content: space-between; align-items: center;">
-      <span title="${this.jid}">${this.roster.find((c) => c.jid === this.jid)?.name} ${this.presenceData.get(this.jid)?.[0] ?? ""}</span>
+      <span title="${this.jid}">${contact?.name || this.jid} ${this.jid ? `· ${presenceLabel}` : ""}</span>
       <div>
         <button ?disabled=${this.activeView === "chat"} @click=${() => (this.activeView = "chat")}>Chat</button>
         <button ?disabled=${this.activeView === "disco"} @click=${() => (this.activeView = "disco")}>Disco</button>
@@ -460,25 +498,97 @@ export class AppComponent extends LitElement {
     ${message.body}
     </chat-message>`
   }
+  private reconcilePendingSubscriptions() {
+    if (this.pendingSubscriptions.length === 0) {
+      return
+    }
+    const rosterJids = new Set(this.roster.map((item) => item.jid))
+    const remaining: Array<{ jid: string; status?: string }> = []
+    for (const req of this.pendingSubscriptions) {
+      if (rosterJids.has(req.jid)) {
+        this.rosterPlugin.authorizeSubscription(req.jid)
+      } else {
+        remaining.push(req)
+      }
+    }
+    if (remaining.length !== this.pendingSubscriptions.length) {
+      this.pendingSubscriptions = remaining
+    }
+  }
+
+  private async acceptSubscription(jid: string) {
+    this.pendingSubscriptions = this.pendingSubscriptions.filter((req) => req.jid !== jid)
+    try {
+      this.rosterPlugin.authorizeSubscription(jid)
+      if (!this.roster.some((item) => item.jid === jid)) {
+        await this.rosterPlugin.addContact(jid)
+      }
+      this.rosterPlugin.requestSubscription(jid)
+      if (!this.jid || this.jid === jid) {
+        this.updateJid(jid)
+      }
+    } catch (err) {
+      this.lastError = err instanceof Error ? err.message : String(err)
+    }
+  }
+
+  private declineSubscription(jid: string) {
+    this.pendingSubscriptions = this.pendingSubscriptions.filter((req) => req.jid !== jid)
+    this.rosterPlugin.unauthorizeSubscription(jid)
+  }
+
   private renderRoster() {
     if (this.isConnected) {
-      return html`<roster-list .jid=${this.jid} @selected=${(event: CustomEvent<string>) => this.updateJid(event.detail)} .roster=${this.roster}></roster-list>
+      const rosterWithPresence = this.roster.map((item) => {
+        const best = this.presencePlugin.getBestPresence(item.jid)
+        return {
+          ...item,
+          presence: best ? (best.show ?? "available") : "",
+          status: best?.status ?? "",
+        }
+      })
+      return html`
+      ${
+        this.pendingSubscriptions.length > 0
+          ? html`<div class="subscription-requests">
+              <div class="subscription-requests-title">Subscription Requests</div>
+              ${this.pendingSubscriptions.map(
+                (req) => html`
+                  <div class="subscription-request-item">
+                    <div class="subscription-request-jid" title=${req.jid}>${req.jid}</div>
+                    ${req.status ? html`<div class="subscription-request-status">${req.status}</div>` : nothing}
+                    <div class="subscription-request-actions">
+                      <button variant="primary" @click=${() => void this.acceptSubscription(req.jid)}>Accept</button>
+                      <button @click=${() => this.declineSubscription(req.jid)}>Decline</button>
+                    </div>
+                  </div>
+                `
+              )}
+            </div>`
+          : nothing
+      }
+      <roster-list .jid=${this.jid} @selected=${(event: CustomEvent<string>) => this.updateJid(event.detail)} .roster=${rosterWithPresence}></roster-list>
       <div style="display: flex; flex-direction: column; padding: var(--padding-base);">
-      <button @click=${() => {
+      <button @click=${async () => {
         const jid = prompt("JID to Add To Roster")
         if (!jid) return
-        const name = prompt("Name")
-        if (!name) return
-        this.rosterPlugin.sendRosterSet(jid, name)
+        const name = prompt("Name") ?? undefined
+        const groupsRaw = prompt("Groups (comma-separated, optional)") ?? ""
+        const groups = groupsRaw
+          .split(",")
+          .map((g) => g.trim())
+          .filter(Boolean)
+        await this.rosterPlugin.addContact(jid, name || undefined, groups.length > 0 ? groups : undefined)
+        this.rosterPlugin.requestSubscription(jid)
       }}>Add to Roster</button>
       </div>`
     }
     return nothing
   }
 
-  sendPresence(presence: "chat" | "away" | "dnd" | "xa", status?: string) {
+  sendPresence(presence: PresenceShow, status?: string) {
     try {
-      this.connection.sendPresence({}, [createElement("show", {}, presence), createElement("status", {}, status ?? "")])
+      this.presencePlugin.setPresence({ show: presence, status: status || undefined })
       this.presence = presence
     } catch (e) {
       console.log("ERROR")

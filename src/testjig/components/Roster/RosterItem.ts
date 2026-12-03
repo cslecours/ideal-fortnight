@@ -3,8 +3,9 @@ import { customElement, property } from "lit/decorators.js"
 
 @customElement("roster-item")
 export class RosterItem extends LitElement {
-  name = ""
-  status = ""
+  @property({ type: String }) name = ""
+  @property({ type: String }) status = ""
+  @property({ type: String }) presence = ""
 
   @property({ type: Boolean, attribute: true }) selected = false
 
@@ -27,13 +28,26 @@ export class RosterItem extends LitElement {
         }
     `
 
+  private presenceIcon() {
+    switch (this.presence) {
+      case "chat":
+      case "available":
+        return "🟢"
+      case "away":
+        return "🟡"
+      case "xa":
+        return "🟠"
+      case "dnd":
+        return "⛔️"
+      default:
+        return "⚪️"
+    }
+  }
+
   render() {
     return html`
-            <!-- <div class="avatar"></div> -->
-            <div class="presence">⚪️</div>
+            <div class="presence" title=${this.status || this.presence || "offline"}>${this.presenceIcon()}</div>
             <div class="name">${this.name}</div>
-            
-            <!-- <div class="status">${this.status}</div> -->
         `
   }
 }

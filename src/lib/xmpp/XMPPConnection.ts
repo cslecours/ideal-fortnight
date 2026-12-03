@@ -431,7 +431,7 @@ export class XMPPConnection implements XMPPPluginAPI {
     this.websocket.send(render(element))
   }
 
-  sendMessage(attrs: { to: string; type: string }, children?: XmlNode): void {
+  sendMessage(attrs: { to: string; type: string; id?: string }, children?: XmlNode): void {
     this.internalSend(createElement("message", { from: this.jid, ...attrs }, children))
   }
 

@@ -335,9 +335,9 @@ export class MucPlugin {
     return room
   }
 
-  sendMessage(roomJid: string, body: string, extraChildren: (XmlElement | string)[] = []): void {
+  sendMessage(roomJid: string, body: string, extraChildren: (XmlElement | string)[] = [], id?: string): void {
     const children: XmlNode = extraChildren.length > 0 ? [h("body", {}, body), ...extraChildren] : h("body", {}, body)
-    this.xmpp.sendMessage({ to: roomJid, type: "groupchat" }, children)
+    this.xmpp.sendMessage({ to: roomJid, type: "groupchat", ...(id ? { id } : {}) }, children)
   }
 
   sendPrivateMessage(roomJid: string, nick: string, body: string): void {

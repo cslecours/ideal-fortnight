@@ -230,6 +230,15 @@ export {
 } from "./xmpp/stanza"
 export { featureDetection, hasFeature, isStreamFeatures } from "./xmpp/stream/featureDetection"
 export type { IqHandler, IqHandlerCriteria, XMPPPluginAPI } from "./xmpp/XMPP.api"
+export {
+  type ClientMessage,
+  type ClientMessageSource,
+  createPlugin,
+  type SendChatMessageOptions,
+  XMPPClient,
+  type XMPPClientOptions,
+  type XMPPPlugin,
+} from "./xmpp/XMPPClient"
 export { type ConnectOptions, computeBackoffDelay, type ReconnectOptions, XMPPConnection, XMPPConnectionState } from "./xmpp/XMPPConnection"
 export { xmlStream } from "./xmpp/xmlStream"
 export {

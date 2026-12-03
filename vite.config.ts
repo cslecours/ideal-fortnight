@@ -3,9 +3,6 @@ import { defineConfig } from "vite"
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  esbuild: {
-    sourcemap: true,
-  },
   build: {
     target: "esnext",
     lib: {
@@ -13,7 +10,7 @@ export default defineConfig({
       formats: ["es"],
       fileName: "index",
     },
-    rollupOptions: {
+    rolldownOptions: {
       external: ["rxjs", "rxjs/operators", "@xmldom/xmldom", "node:crypto"],
     },
   },

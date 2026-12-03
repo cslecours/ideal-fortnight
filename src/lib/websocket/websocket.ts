@@ -5,7 +5,7 @@ export class Websocket {
   private socket: WebSocket | undefined
 
   private _messageSubject = new Subject<string>()
-  private _outgoingMessagesSubject = new Subject<string | ArrayBuffer | Blob | ArrayBufferView>()
+  private _outgoingMessagesSubject = new Subject<string | Blob | BufferSource>()
   private _errorSubject = new Subject<unknown>()
   private _connectionStatusSubject = new BehaviorSubject<ConnectionStatus>(ConnectionStatus.Closed)
 
@@ -43,7 +43,7 @@ export class Websocket {
     return `${code}${text}\u001b[0m`
   }
 
-  send(data: string | ArrayBuffer | Blob | ArrayBufferView) {
+  send(data: string | Blob | BufferSource) {
     console.log(this.colorConsole("\u001b[32m", "⬆ Send".padEnd(20)), data, "\n")
     if (this.socket?.readyState !== WebSocket.OPEN) {
       throw new Error("Socket is not open")

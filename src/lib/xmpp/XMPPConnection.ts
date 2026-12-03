@@ -62,6 +62,7 @@ export class XMPPConnection implements XMPPPluginAPI {
   private outgoingMessage$ = new Subject<XmlElement>()
   private streamError$ = new Subject<StreamError>()
   private iqHandlers: Array<{ criteria: IqHandlerCriteria; handler: IqHandler }> = []
+  private presenceExtensions: Array<() => XmlElement | undefined> = []
 
   private manualDisconnect = false
   private lastConnectOptions?: ConnectOptions
@@ -200,6 +201,16 @@ export class XMPPConnection implements XMPPPluginAPI {
       const idx = this.iqHandlers.indexOf(entry)
       if (idx !== -1) {
         this.iqHandlers.splice(idx, 1)
+      }
+    }
+  }
+
+  public registerPresenceExtension(provider: () => XmlElement | undefined): () => void {
+    this.presenceExtensions.push(provider)
+    return () => {
+      const idx = this.presenceExtensions.indexOf(provider)
+      if (idx !== -1) {
+        this.presenceExtensions.splice(idx, 1)
       }
     }
   }
@@ -398,6 +409,17 @@ export class XMPPConnection implements XMPPPluginAPI {
   }
 
   sendPresence(attrs?: { to?: string; type?: string }, children?: XmlNode) {
-    this.internalSend(presenceStanza(attrs, children))
+    let finalChildren = children
+    if (!attrs?.type && this.presenceExtensions.length > 0) {
+      const extra = this.presenceExtensions.map((fn) => fn()).filter((el): el is XmlElement => el !== undefined)
+      if (extra.length > 0) {
+        const existing = finalChildren === undefined ? [] : Array.isArray(finalChildren) ? finalChildren : [finalChildren]
+        const filteredExtra = extra.filter(
+          (ext) => !existing.some((c) => typeof c !== "string" && c.tagName === ext.tagName && c.attrs?.xmlns === ext.attrs?.xmlns)
+        )
+        finalChildren = [...existing, ...filteredExtra]
+      }
+    }
+    this.internalSend(presenceStanza(attrs, finalChildren))
   }
 }

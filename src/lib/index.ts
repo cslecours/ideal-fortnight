@@ -20,7 +20,14 @@ export {
   toVerString,
 } from "./xmpp/disco/caps/capabilities"
 export { capabilitiesCache } from "./xmpp/disco/caps/capabilitiesCache"
-export { DiscoPlugin } from "./xmpp/disco/discoPlugin"
+export {
+  type DiscoItem,
+  discoInfoQueryStanza,
+  discoInfoResultStanza,
+  discoItemsQueryStanza,
+  discoItemsResultStanza,
+} from "./xmpp/disco/discoElements"
+export { DiscoPlugin, type DiscoPluginOptions, type PeerCapsInfo } from "./xmpp/disco/discoPlugin"
 export { fromDiscoResult } from "./xmpp/disco/discoResult"
 export {
   buildDataForm,

@@ -19,6 +19,7 @@ export interface XMPPPluginAPI {
   sendIq(type: "set" | "get", attrs: Omit<IqStanzaAttrs, "id"> & XmlAttributes, stanza: XmlElement, msTimeout?: number): Promise<Element>
   on(filter: { tagName: string; xmlns?: string }, callback: (e: Element) => void | XmlElement): () => void
   registerIqHandler(criteria: IqHandlerCriteria, handler: IqHandler): () => void
+  registerPresenceExtension(provider: () => XmlElement | undefined): () => void
   onStreamError(callback: (error: StreamError) => void): () => void
   onConnectionStatusChange(callback: (status: XMPPConnectionState) => void): () => void
 }

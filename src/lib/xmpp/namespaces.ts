@@ -37,6 +37,9 @@ export const Namespaces = {
   PUBSUB_OWNER: "http://jabber.org/protocol/pubsub#owner",
   PUBSUB_PUBLISH_OPTIONS: "http://jabber.org/protocol/pubsub#publish-options",
   PUBSUB_NODE_CONFIG: "http://jabber.org/protocol/pubsub#node_config",
+  // XMPP.Avatar
+  AVATAR_DATA: "urn:xmpp:avatar:data",
+  AVATAR_METADATA: "urn:xmpp:avatar:metadata",
   // XMPP.Caps
   CAPS: "http://jabber.org/protocol/caps",
   // XMPP.MAM

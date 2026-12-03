@@ -68,6 +68,18 @@ export {
 export { MucSubPlugin } from "./xmpp/muc/MucSubPlugin"
 export { Namespaces } from "./xmpp/namespaces"
 export {
+  type AvatarData,
+  type AvatarDimensions,
+  type AvatarInfo,
+  type AvatarMetadataEvent,
+  AvatarPlugin,
+  type AvatarPluginOptions,
+  buildAvatarDataElement,
+  buildAvatarMetadataElement,
+  parseAvatarMetadata,
+  sha1Hex,
+} from "./xmpp/plugins/AvatarPlugin"
+export {
   BlockingPlugin,
   type BlockingPluginOptions,
   type BlocklistChangeAction,

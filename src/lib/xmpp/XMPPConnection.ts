@@ -9,6 +9,7 @@ import type { XmlElement, XmlNode } from "../xml/xmlElement"
 import { doAuth } from "./auth/auth"
 import type { AuthData } from "./auth/auth.models"
 import { bindStanza, closeStanza, openStanza } from "./auth/XmlAuthMessages"
+import { type DiscoverAltConnectionsOptions, discoverWebSocketUrl } from "./discovery/altConnections"
 import { Namespaces } from "./namespaces"
 import { type IqStanzaAttrs, iqErrorStanza, iqResultStanza, iqStanza, presenceStanza } from "./stanza"
 import { featureDetection, hasFeature, isStreamFeatures } from "./stream/featureDetection"
@@ -33,9 +34,12 @@ export interface ReconnectOptions {
 }
 
 export interface ConnectOptions {
-  url: string | URL
+  /** WebSocket endpoint URL. When omitted, auto-discovered from `auth.domain` via XEP-0156. */
+  url?: string | URL
   auth: AuthData
   reconnect?: boolean | ReconnectOptions
+  /** Optional XEP-0156 host-meta discovery options used when `url` is omitted. */
+  discovery?: DiscoverAltConnectionsOptions
 }
 
 const DEFAULT_IQ_TIMEOUT_MS = 30_000
@@ -360,7 +364,7 @@ export class XMPPConnection implements XMPPPluginAPI {
   }
 
   async connect(options: ConnectOptions): Promise<void> {
-    const { url, auth } = options
+    const { auth } = options
     this.clearReconnectTimer()
     this.manualDisconnect = false
     this.lastConnectOptions = options
@@ -368,7 +372,8 @@ export class XMPPConnection implements XMPPPluginAPI {
 
     this.context = { domain: auth.domain }
     try {
-      this.websocket.connect(url, ["xmpp"])
+      const resolvedUrl = options.url ?? (await discoverWebSocketUrl(auth.domain, options.discovery))
+      this.websocket.connect(resolvedUrl, ["xmpp"])
       const socketStatus = await firstValueFrom(this.websocket.connectionStatus$.pipe(first((x) => x !== ConnectionStatus.Connecting)))
       if (socketStatus !== ConnectionStatus.Open) {
         throw new Error(`WebSocket connection failed with status: ${socketStatus}`)

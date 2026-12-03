@@ -30,6 +30,16 @@ export {
 export { DiscoPlugin, type DiscoPluginOptions, type PeerCapsInfo } from "./xmpp/disco/discoPlugin"
 export { fromDiscoResult } from "./xmpp/disco/discoResult"
 export {
+  ALT_CONNECTION_REL,
+  type AltConnectionDiscoveryResult,
+  type AltConnectionEndpoint,
+  type DiscoverAltConnectionsOptions,
+  discoverAltConnections,
+  discoverWebSocketUrl,
+  parseHostMetaJson,
+  parseHostMetaXml,
+} from "./xmpp/discovery/altConnections"
+export {
   buildDataForm,
   buildSubmitForm,
   type DataForm,

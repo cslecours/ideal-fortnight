@@ -245,4 +245,46 @@ describe("XMPPConnection", () => {
     expect(computeBackoffDelay(3, 1000, 60000, () => 0.5)).toBe(4000)
     expect(computeBackoffDelay(10, 1000, 60000, () => 0.999)).toBe(59940)
   })
+
+  it("auto-discovers WebSocket URL via XEP-0156 when connect({ url }) is omitted", async () => {
+    const ws = new FakeWebsocket()
+    const connectSpy = vi.spyOn(ws, "connect")
+    const conn = new XMPPConnection(ws as unknown as Websocket)
+    const mockFetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => "application/jrd+json" },
+      text: async () =>
+        JSON.stringify({
+          links: [{ rel: "urn:xmpp:alt-connections:websocket", href: "wss://discovered.example.com/ws" }],
+        }),
+    }))
+
+    const connectPromise = conn.connect({
+      auth: { domain: "example.com", authcid: "alice", pass: "secret" },
+      discovery: { fetch: mockFetch as unknown as typeof fetch },
+    })
+
+    await flushMicrotasks(10)
+    expect(connectSpy).toHaveBeenCalledWith("wss://discovered.example.com/ws", ["xmpp"])
+    expect(ws.sent[0]).toContain('<open xmlns="urn:ietf:params:xml:ns:xmpp-framing" to="example.com"')
+
+    ws.receive(
+      '<stream:features xmlns:stream="http://etherx.jabber.org/streams"><mechanisms xmlns="urn:ietf:params:xml:ns:xmpp-sasl"><mechanism>PLAIN</mechanism></mechanisms></stream:features>'
+    )
+    await flushMicrotasks()
+    ws.receive('<success xmlns="urn:ietf:params:xml:ns:xmpp-sasl"/>')
+    await flushMicrotasks()
+    ws.receive(
+      '<stream:features xmlns:stream="http://etherx.jabber.org/streams"><bind xmlns="urn:ietf:params:xml:ns:xmpp-bind"/></stream:features>'
+    )
+    await flushMicrotasks()
+    const bindId = parseXml(ws.sent[3]).getAttribute("id")
+    ws.receive(
+      `<iq xmlns="jabber:client" type="result" id="${bindId}"><bind xmlns="urn:ietf:params:xml:ns:xmpp-bind"><jid>alice@example.com/auto</jid></bind></iq>`
+    )
+    await connectPromise
+    expect(conn.jid).toBe("alice@example.com/auto")
+    await conn.disconnect()
+  })
 })

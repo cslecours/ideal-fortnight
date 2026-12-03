@@ -6,6 +6,12 @@ import "./AvatarBadge"
 @customElement("muc-occupants-panel")
 export class MucOccupantsPanel extends LitElement {
   static styles = css`
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
     :host {
       display: flex;
       flex-direction: column;

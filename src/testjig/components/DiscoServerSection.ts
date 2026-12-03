@@ -13,6 +13,12 @@ interface DiscoDetail {
 @customElement("disco-server-section")
 export class DiscoServerSection extends LitElement {
   static styles = css`
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
     :host {
       display: flex;
       flex-direction: column;

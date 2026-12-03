@@ -7,6 +7,12 @@ const LOCAL_DEV_URL = "wss://ideal-fortnight.example:5443/ws"
 @customElement("auth-form")
 export class AuthForm extends LitElement {
   static styles = css`
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
     :host {
       display: block;
       width: min(420px, 88vw);

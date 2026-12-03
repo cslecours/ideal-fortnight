@@ -25,6 +25,12 @@ function formatBytes(bytes?: number): string {
 @customElement("inspector-panel")
 export class InspectorPanel extends LitElement {
   static styles = css`
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
     :host {
       display: flex;
       flex-direction: column;

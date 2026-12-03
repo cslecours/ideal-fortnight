@@ -6,6 +6,12 @@ import type { ChatMessageItem, ComposerOptions } from "../models"
 @customElement("chat-composer")
 export class ChatComposer extends LitElement {
   static styles = css`
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
     :host {
       display: block;
       border-top: 1px solid var(--border-subtle);

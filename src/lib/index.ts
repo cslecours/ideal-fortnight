@@ -44,6 +44,33 @@ export {
 } from "./xmpp/extensions/dataForms"
 export { buildDelay, type DelayInfo, parseDelay } from "./xmpp/extensions/delay"
 export { buildForwarded, type ForwardedStanza, parseForwarded } from "./xmpp/extensions/forwarding"
+export {
+  hintElement,
+  type MessageProcessingHint,
+  noCopyHint,
+  noPermanentStoreHint,
+  noStoreHint,
+  parseHints,
+  storeHint,
+} from "./xmpp/extensions/hints"
+export {
+  isValidCorrectionSender,
+  type MessageCorrection,
+  parseMessageCorrection,
+  replaceElement,
+} from "./xmpp/extensions/messageCorrection"
+export { type MessageReactions, parseReactions, reactionsElement } from "./xmpp/extensions/reactions"
+export {
+  type FallbackIndication,
+  type FallbackRange,
+  fallbackElement,
+  type MessageReply,
+  parseFallbacks,
+  parseReply,
+  replyElement,
+  stripFallbackBody,
+} from "./xmpp/extensions/replies"
+export { type MessageRetraction, parseRetraction, retractElement } from "./xmpp/extensions/retraction"
 export { buildRsmSet, parseRsmSet, type RsmRequest, type RsmSet } from "./xmpp/extensions/rsm"
 export {
   getTrustedStanzaId,

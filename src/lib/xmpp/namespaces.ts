@@ -63,4 +63,9 @@ export const Namespaces = {
   CHAT_MARKERS: "urn:xmpp:chat-markers:0",
   RECEIPTS: "urn:xmpp:receipts",
   HINTS: "urn:xmpp:hints",
+  MESSAGE_CORRECT: "urn:xmpp:message-correct:0",
+  REACTIONS: "urn:xmpp:reactions:0",
+  REPLY: "urn:xmpp:reply:0",
+  FALLBACK: "urn:xmpp:fallback:0",
+  RETRACT: "urn:xmpp:message-retract:1",
 }

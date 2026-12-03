@@ -32,6 +32,10 @@ export const Namespaces = {
   BLOCKING_ERRORS: "urn:xmpp:blocking:errors",
   PING: "urn:xmpp:ping",
   PUBSUB: "http://jabber.org/protocol/pubsub",
+  PUBSUB_EVENT: "http://jabber.org/protocol/pubsub#event",
+  PUBSUB_OWNER: "http://jabber.org/protocol/pubsub#owner",
+  PUBSUB_PUBLISH_OPTIONS: "http://jabber.org/protocol/pubsub#publish-options",
+  PUBSUB_NODE_CONFIG: "http://jabber.org/protocol/pubsub#node_config",
   // XMPP.Caps
   CAPS: "http://jabber.org/protocol/caps",
   // XMPP.MAM

@@ -110,6 +110,17 @@ export {
   parsePresence,
 } from "./xmpp/presence/PresencePlugin"
 export {
+  type PubSubEvent,
+  type PubSubEventType,
+  type PubSubFormValues,
+  type PubSubGetItemsOptions,
+  type PubSubItem,
+  PubSubPlugin,
+  type PubSubPluginOptions,
+  parsePubSubEvents,
+  parsePubSubItem,
+} from "./xmpp/pubsub/PubSubPlugin"
+export {
   parseRosterItem,
   Roster,
   type RosterCacheSnapshot,

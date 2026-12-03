@@ -1,4 +1,4 @@
-export { fromB64, toB64 } from "./crypto/b64"
+export { b64ToBytes, b64ToUtf8, bytesToB64, fromB64, toB64, utf8ToB64 } from "./crypto/b64"
 export { sha1 } from "./crypto/crypto.ponyfill"
 export { Websocket } from "./websocket/websocket"
 export { ConnectionStatus } from "./websocket/websocket.models"
@@ -8,6 +8,7 @@ export { isElement, isTextNode, parseXml } from "./xml/parseXml"
 export { createDocumentElement, render } from "./xml/render"
 export type { XmlAttributes, XmlElement, XmlNode } from "./xml/xmlElement"
 export type { AuthData } from "./xmpp/auth/auth.models"
+export { createScramSession, type ScramMechanism, type ScramSession } from "./xmpp/auth/scram"
 export {
   buildCapabilities,
   type Capabilities,

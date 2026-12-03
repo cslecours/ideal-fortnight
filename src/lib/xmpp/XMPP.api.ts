@@ -13,7 +13,7 @@ export type IqHandler = (iq: Element, child: Element) => XmlNode | undefined | P
 
 export interface XMPPPluginAPI {
   context: { domain?: string }
-  sendAsync<T>(element: XmlElement, mapFilter: (e: Element) => T, msTimeout?: number): Promise<T>
+  sendAsync<T>(element: XmlElement, mapFilter: (e: Element) => T | null, msTimeout?: number): Promise<NonNullable<T>>
   sendMessage(attrs: { to: string; type: string }, children?: XmlElement): void
   sendPresence(attrs?: { to?: string; type?: string }, children?: XmlNode): void
   sendIq(type: "set" | "get", attrs: Omit<IqStanzaAttrs, "id"> & XmlAttributes, stanza: XmlElement, msTimeout?: number): Promise<Element>

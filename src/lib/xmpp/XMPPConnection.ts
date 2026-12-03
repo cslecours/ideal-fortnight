@@ -48,33 +48,6 @@ export function computeBackoffDelay(attempt: number, initialDelayMs = 1_000, max
   return Math.floor(rng() * cap)
 }
 
-export interface ReconnectOptions {
-  initialDelayMs?: number
-  maxDelayMs?: number
-  maxAttempts?: number
-}
-
-export interface ConnectOptions {
-  url: string | URL
-  auth: AuthData
-  reconnect?: boolean | ReconnectOptions
-}
-
-const DEFAULT_IQ_TIMEOUT_MS = 30_000
-
-/**
- * RFC 6120 §3.3 randomized truncated binary exponential backoff.
- */
-export function computeBackoffDelay(
-  attempt: number,
-  initialDelayMs = 1_000,
-  maxDelayMs = 60_000,
-  rng: () => number = Math.random
-): number {
-  const cap = Math.min(maxDelayMs, initialDelayMs * 2 ** Math.max(0, attempt))
-  return Math.floor(rng() * cap)
-}
-
 export class XMPPConnection implements XMPPPluginAPI {
   private websocket: Websocket
 

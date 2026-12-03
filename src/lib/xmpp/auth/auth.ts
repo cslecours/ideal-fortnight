@@ -1,31 +1,18 @@
+import { b64ToUtf8, utf8ToB64 } from "../../crypto/b64"
 import { isElement } from "../../xml/parseXml"
 import { Namespaces } from "../namespaces"
 import type { XMPPPluginAPI } from "../XMPP.api"
 import { SASLError } from "../xmpp.errors"
 import type { AuthData } from "./auth.models"
 import { plainAuthChallenge, xOauth2Challenge } from "./sasl"
-import { authStanza } from "./XmlAuthMessages"
+import { createScramSession, type ScramMechanism } from "./scram"
+import { authResponseStanza, authStanza } from "./XmlAuthMessages"
 
-export async function doAuth(xmpp: XMPPPluginAPI, mechanisms: string[], auth: AuthData) {
-  const authMechanism: Record<string, typeof plainAuthChallenge> = {
-    PLAIN: plainAuthChallenge,
-    "X-OAUTH2": xOauth2Challenge,
-  }
+const MECHANISM_PREFERENCE = ["SCRAM-SHA-256", "SCRAM-SHA-1", "PLAIN", "X-OAUTH2"] as const
 
-  for (const mechanism of mechanisms) {
-    if (mechanism in authMechanism) {
-      const authChallenge = authMechanism[mechanism]
-      const authResult = await xmpp.sendAsync(authStanza(mechanism, authChallenge(auth)), handleAuthResult)
-      if (authResult) {
-        return true
-      }
-    }
-  }
+type SaslReply = { type: "success"; data?: string } | { type: "challenge"; data: string }
 
-  throw new SASLError("no-supported-mechanism")
-}
-
-export function handleAuthResult(element: Element): true | null {
+function parseSaslReply(element: Element): SaslReply | null {
   if (!element || !isElement(element) || element.getAttribute("xmlns") !== Namespaces.SASL) {
     return null
   }
@@ -35,7 +22,67 @@ export function handleAuthResult(element: Element): true | null {
     throw new SASLError(condition)
   }
   if (element.tagName === "success") {
-    return true
+    return { type: "success", data: element.textContent ?? undefined }
+  }
+  if (element.tagName === "challenge") {
+    return { type: "challenge", data: element.textContent ?? "" }
   }
   throw new Error(`Not supported ${element.tagName}`)
+}
+
+async function doScramAuth(xmpp: XMPPPluginAPI, mechanism: ScramMechanism, auth: AuthData): Promise<true> {
+  const session = await createScramSession(mechanism, auth)
+  const challengeReply = await xmpp.sendAsync(authStanza(mechanism, utf8ToB64(session.clientFirstMessage)), parseSaslReply)
+
+  if (challengeReply.type !== "challenge") {
+    throw new SASLError("unexpected-sasl-response")
+  }
+
+  const clientFinal = await session.processServerFirst(b64ToUtf8(challengeReply.data))
+  const finalReply = await xmpp.sendAsync(authResponseStanza(utf8ToB64(clientFinal)), parseSaslReply)
+
+  if (finalReply.type !== "success") {
+    throw new SASLError("unexpected-sasl-response")
+  }
+
+  if (!finalReply.data) {
+    throw new SASLError("missing-server-signature")
+  }
+
+  session.verifyServerFinal(b64ToUtf8(finalReply.data))
+  return true
+}
+
+export async function doAuth(xmpp: XMPPPluginAPI, mechanisms: string[], auth: AuthData) {
+  const singleStepMechanisms: Record<string, typeof plainAuthChallenge> = {
+    PLAIN: plainAuthChallenge,
+    "X-OAUTH2": xOauth2Challenge,
+  }
+
+  const selected = MECHANISM_PREFERENCE.find((m) => mechanisms.includes(m))
+  if (!selected) {
+    throw new SASLError("no-supported-mechanism")
+  }
+
+  if (selected === "SCRAM-SHA-256" || selected === "SCRAM-SHA-1") {
+    return await doScramAuth(xmpp, selected, auth)
+  }
+
+  const authChallenge = singleStepMechanisms[selected]
+  const reply = await xmpp.sendAsync(authStanza(selected, authChallenge(auth)), parseSaslReply)
+  if (reply.type === "success") {
+    return true
+  }
+  throw new SASLError("unexpected-sasl-response")
+}
+
+export function handleAuthResult(element: Element): true | null {
+  const reply = parseSaslReply(element)
+  if (!reply) {
+    return null
+  }
+  if (reply.type === "success") {
+    return true
+  }
+  throw new Error(`Not supported ${reply.type}`)
 }

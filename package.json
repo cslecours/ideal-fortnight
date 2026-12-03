@@ -3,12 +3,24 @@
   "version": "1.0.0",
   "type": "module",
   "description": "",
-  "main": "dist/libindex.js",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
-    "build": "tsc",
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
     "start": "vite",
-    "test": "vitest",
-    "lint": "biome --ext .js,.ts,.tsx,.jsx .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "biome check src",
     "start-local-env": "sh ./ejabberd-local/run-dev-env.sh"
   },
   "author": "Charles Simard-Lecours",

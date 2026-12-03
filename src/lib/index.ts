@@ -1,0 +1,39 @@
+export { fromB64, toB64 } from "./crypto/b64"
+export { sha1 } from "./crypto/crypto.ponyfill"
+export { Websocket } from "./websocket/websocket"
+export { ConnectionStatus } from "./websocket/websocket.models"
+export { createElement } from "./xml/createElement"
+export { type BasicReturnType, fromElement } from "./xml/fromElement"
+export { isElement, isTextNode, parseXml } from "./xml/parseXml"
+export { createDocumentElement, render } from "./xml/render"
+export type { XmlAttributes, XmlElement, XmlNode } from "./xml/xmlElement"
+export type { AuthData } from "./xmpp/auth/auth.models"
+export {
+  buildCapabilities,
+  type Capabilities,
+  type CapabilityForm,
+  type CapabilityFormField,
+  type CapabilityIdentity,
+  compareOctets,
+  toVerHash,
+  toVerString,
+} from "./xmpp/disco/caps/capabilities"
+export { capabilitiesCache } from "./xmpp/disco/caps/capabilitiesCache"
+export { DiscoPlugin } from "./xmpp/disco/discoPlugin"
+export { fromDiscoResult } from "./xmpp/disco/discoResult"
+export { getBareJidFromJid, getDomain, getNodeFromJid, getResourceFromJid, type ParsedJid, parseJid } from "./xmpp/jid"
+export { MucSubPlugin as MucPlugin } from "./xmpp/muc/MucPlugin"
+export { MucSubPlugin } from "./xmpp/muc/MucSubPlugin"
+export { Namespaces } from "./xmpp/namespaces"
+export { enableCarbon, withCarbons } from "./xmpp/plugins/Carbon"
+export { ChatStatesPlugin } from "./xmpp/plugins/ChatStates"
+export { MessageArchiveManagementPlugin, type QueryOptions, type QueryResult, type RsmSet } from "./xmpp/plugins/MessageArchive"
+export { resumeStream, SM_NAMESPACE, type StreamManagementContext, withStreamManagement } from "./xmpp/plugins/StreamManagement"
+export { VCardTempPlugin } from "./xmpp/plugins/VCardPlugin"
+export { Roster, type RosterItem } from "./xmpp/roster/RosterPlugin"
+export { capabilitiesStanzaPart, type IqStanzaAttrs, iqStanza, presenceStanza, queryStanzaPart } from "./xmpp/stanza"
+export { featureDetection, hasFeature, isStreamFeatures } from "./xmpp/stream/featureDetection"
+export type { XMPPPluginAPI } from "./xmpp/XMPP.api"
+export { XMPPConnection, XMPPConnectionState } from "./xmpp/XMPPConnection"
+export { xmlStream } from "./xmpp/xmlStream"
+export { BindError, type DefinedConditions, detectErrors, type ErrorType, SASLError, StanzaError } from "./xmpp/xmpp.errors"

@@ -107,6 +107,18 @@ export {
   type VisibilityDocument,
 } from "./xmpp/plugins/ClientStatePlugin"
 export {
+  HttpUploadPlugin,
+  type HttpUploadPluginOptions,
+  type OobData,
+  oobElement,
+  parseOob,
+  parseUploadSlot,
+  sanitizeSlotHeaders,
+  type UploadFileOptions,
+  type UploadServiceInfo,
+  type UploadSlot,
+} from "./xmpp/plugins/HttpUploadPlugin"
+export {
   type ArchivedMessage,
   MessageArchiveManagementPlugin,
   parseMamResult,

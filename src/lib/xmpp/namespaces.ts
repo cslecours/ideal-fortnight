@@ -57,4 +57,6 @@ export const Namespaces = {
   RSM: "http://jabber.org/protocol/rsm",
   // VARIOUS
   DATA: "jabber:x:data",
+  HTTP_UPLOAD: "urn:xmpp:http:upload:0",
+  OOB: "jabber:x:oob",
 }

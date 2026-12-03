@@ -163,6 +163,19 @@ export class StreamManagementPlugin {
             return
           }
 
+          const inlineSm = this.connection.context.sasl2Result?.smEnabled
+          if (inlineSm) {
+            this.counts.incoming = 0
+            this.counts.outgoing = 0
+            this.lastAckedOutgoing = 0
+            this.unackedQueue = []
+            this.stanzasSinceLastRequest = 0
+            this.smContext = inlineSm
+            this.onEnabled?.(this.smContext)
+            this.onStateChange?.()
+            return
+          }
+
           const canEnable = this.connection.context.features?.some((x) => x.xmlns === SM_NAMESPACE && x.name === "sm")
           if (!canEnable) return
 

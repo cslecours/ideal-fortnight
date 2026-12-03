@@ -8,6 +8,7 @@ import { render } from "../xml/render"
 import type { XmlElement, XmlNode } from "../xml/xmlElement"
 import { doAuth } from "./auth/auth"
 import type { AuthData } from "./auth/auth.models"
+import { doSasl2Auth, parseSasl2Feature, type Sasl2Options, type Sasl2Result } from "./auth/sasl2"
 import { bindStanza, closeStanza, openStanza } from "./auth/XmlAuthMessages"
 import { type DiscoverAltConnectionsOptions, discoverWebSocketUrl } from "./discovery/altConnections"
 import { Namespaces } from "./namespaces"
@@ -40,6 +41,11 @@ export interface ConnectOptions {
   reconnect?: boolean | ReconnectOptions
   /** Optional XEP-0156 host-meta discovery options used when `url` is omitted. */
   discovery?: DiscoverAltConnectionsOptions
+  /**
+   * Configure XEP-0388 (SASL 2) + XEP-0386 (Bind 2) + XEP-0484 (FAST).
+   * Enabled automatically when advertised by the server; pass `false` to force legacy SASL 1.
+   */
+  sasl2?: boolean | Sasl2Options
 }
 
 const DEFAULT_IQ_TIMEOUT_MS = 30_000
@@ -57,7 +63,7 @@ export class XMPPConnection implements XMPPPluginAPI {
 
   public jid?: string
 
-  public context: { domain?: string; features?: ReturnType<typeof featureDetection> } = {}
+  public context: { domain?: string; features?: ReturnType<typeof featureDetection>; sasl2Result?: Sasl2Result } = {}
 
   private status$: BehaviorSubject<XMPPConnectionState> = new BehaviorSubject(XMPPConnectionState.None as XMPPConnectionState)
 
@@ -382,19 +388,45 @@ export class XMPPConnection implements XMPPPluginAPI {
       this.status$.next(XMPPConnectionState.Authenticating)
 
       await this.requestFeatures(auth)
-      const mechanisms = hasFeature(this.context.features, "mechanisms", Namespaces.SASL) ?? []
       const channelBindings = extractChannelBindingTypes(this.context.features)
-      await doAuth(this, mechanisms, auth, { channelBindings })
-      await this.requestFeatures(auth)
+      const sasl2Feature = options.sasl2 !== false ? parseSasl2Feature(this.context.features) : undefined
 
-      let resumed = false
-      if (this.streamResumeHook) {
-        resumed = await this.streamResumeHook()
-      }
+      if (sasl2Feature) {
+        const sasl2Opts: Sasl2Options = typeof options.sasl2 === "object" ? options.sasl2 : {}
+        const sasl2Result = await doSasl2Auth(this, sasl2Feature, auth, {
+          ...sasl2Opts,
+          channelBindings: sasl2Opts.channelBindings ?? channelBindings,
+        })
+        this.context.sasl2Result = sasl2Result
+        if (sasl2Result.jid) {
+          this.jid = sasl2Result.jid
+        }
 
-      if (!resumed) {
-        const jid = await this.doBind(auth)
-        if (jid) this.jid = jid
+        // XEP-0388 §3.4: SASL 2 does not restart the stream; only fall back to legacy bind if neither Bind 2 nor inline SM resume occurred
+        if (!sasl2Result.bound && !sasl2Result.smResumed) {
+          let resumed = false
+          if (this.streamResumeHook) {
+            resumed = await this.streamResumeHook()
+          }
+          if (!resumed) {
+            const jid = await this.doBind(auth)
+            if (jid) this.jid = jid
+          }
+        }
+      } else {
+        const mechanisms = hasFeature(this.context.features, "mechanisms", Namespaces.SASL) ?? []
+        await doAuth(this, mechanisms, auth, { channelBindings })
+        await this.requestFeatures(auth)
+
+        let resumed = false
+        if (this.streamResumeHook) {
+          resumed = await this.streamResumeHook()
+        }
+
+        if (!resumed) {
+          const jid = await this.doBind(auth)
+          if (jid) this.jid = jid
+        }
       }
 
       this.reconnectAttempt = 0

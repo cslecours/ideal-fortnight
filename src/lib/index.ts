@@ -9,6 +9,22 @@ export { createDocumentElement, render } from "./xml/render"
 export type { XmlAttributes, XmlElement, XmlNode } from "./xml/xmlElement"
 export type { AuthData } from "./xmpp/auth/auth.models"
 export {
+  type Bind2InlineOptions,
+  computeHtInitialResponse,
+  doSasl2Auth,
+  type FastMechanism,
+  type FastToken,
+  parseSasl2Feature,
+  type Sasl2FeatureInfo,
+  type Sasl2InlineCapabilities,
+  type Sasl2Options,
+  type Sasl2Result,
+  sasl2AbortStanza,
+  sasl2ResponseStanza,
+  type UserAgentInfo,
+  verifyHtResponderData,
+} from "./xmpp/auth/sasl2"
+export {
   buildDowngradeProtectionString,
   computeDowngradeProtectionHash,
   createScramSession,

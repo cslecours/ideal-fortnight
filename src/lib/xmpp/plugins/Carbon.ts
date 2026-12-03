@@ -126,6 +126,10 @@ export class CarbonsPlugin {
             return
           }
           if (status === XMPPConnectionState.Connected) {
+            if (this.connection.context.sasl2Result?.carbonsEnabled) {
+              this._enabled = true
+              return
+            }
             try {
               if (this.options.disco && this.connection.context.domain) {
                 const supported = await this.options.disco.hasFeature(this.connection.context.domain, Namespaces.CARBONS)

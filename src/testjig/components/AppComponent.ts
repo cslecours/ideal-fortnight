@@ -38,7 +38,7 @@ export class AppComponent extends LitElement {
   mamPlugin = new MessageArchiveManagementPlugin(this.connection)
 
   result?: QueryResult
-  listObserver: MutationObserver
+  listObserver?: MutationObserver
 
   connectedCallback(): void {
     super.connectedCallback()
@@ -157,7 +157,7 @@ export class AppComponent extends LitElement {
 
   disconnectedCallback(): void {
     this.connection.unsubscribe()
-    this.listObserver.disconnect()
+    this.listObserver?.disconnect()
   }
 
   render() {
@@ -197,10 +197,10 @@ export class AppComponent extends LitElement {
       ${
         this.status === "connected"
           ? html`
-      <button @click=${(e) => this.sendPresence("chat")}>🟢 Online </button>
-      <button @click=${(e) => this.sendPresence("away")}>🟡 Away</button> 
-      <button @click=${(e) => this.sendPresence("dnd")}>⛔️ Do not disturb</button>
-      <button @click=${(e) => this.sendPresence("xa")}>🟠 Extended away</button>
+      <button @click=${() => this.sendPresence("chat")}>🟢 Online </button>
+      <button @click=${() => this.sendPresence("away")}>🟡 Away</button> 
+      <button @click=${() => this.sendPresence("dnd")}>⛔️ Do not disturb</button>
+      <button @click=${() => this.sendPresence("xa")}>🟠 Extended away</button>
       <button @click="${() => this.sendPresence((prompt('Presence = "chat" | "away" | "dnd" | "xa"', "chat") as Parameters<typeof this.sendPresence>[0]) ?? "chat", prompt("Status") ?? "")}">Set Status</button>
       <hr/>
       `
@@ -216,11 +216,15 @@ export class AppComponent extends LitElement {
         ? html`
     <button @click="${() => (this.shadowRoot?.getElementById("settingsDialog") as HTMLDialogElement).showModal()}">Settings</button>
     <dialog id="settingsDialog">
-      <auth-form method="dialog" @submit="${(e) => {
-        this.authData = e.detail
-        localStorage.setItem("xmpp-server-url", e.detail.url ?? "")
-        localStorage.setItem("xmpp-user", e.detail.user ?? "")
-        localStorage.setItem("xmpp-password", e.detail.password ?? "")
+      <auth-form method="dialog" @submit="${(e: CustomEvent<{ url?: string; user?: string; password?: string }>) => {
+        this.authData = {
+          url: e.detail.url ?? "",
+          user: e.detail.user ?? "",
+          password: e.detail.password ?? "",
+        }
+        localStorage.setItem("xmpp-server-url", this.authData.url)
+        localStorage.setItem("xmpp-user", this.authData.user)
+        localStorage.setItem("xmpp-password", this.authData.password)
         this.shadowRoot?.querySelector<HTMLDialogElement>("#settingsDialog")?.close()
       }}" .data="${this.authData}"></auth-form>
     </dialog>
@@ -273,13 +277,13 @@ export class AppComponent extends LitElement {
           )
         })}
       </div>
-      <form class="form" @submit="${(e) => {
+      <form class="form" @submit="${(e: SubmitEvent) => {
         e.preventDefault()
         this.connection.sendMessage(
           { to: this.jid, type: "chat" },
           createElement("body", {}, this.shadowRoot?.querySelector<HTMLInputElement>("#text")?.value) ?? "ERROR_INPUT"
         )
-        e.target.reset()
+        ;(e.target as HTMLFormElement | null)?.reset()
       }}"
         >
         <div class="form-line">
@@ -287,7 +291,7 @@ export class AppComponent extends LitElement {
         <button type="submit"
         >Send</button>
         </div>
-        <div class="form-line"><label><input type="checkbox" ?checked=${this.isScrolledToBottom} @change=${(c) => (this.isScrolledToBottom = !this.isScrolledToBottom)}>Scroll on new messages</label></div>
+        <div class="form-line"><label><input type="checkbox" ?checked=${this.isScrolledToBottom} @change=${() => (this.isScrolledToBottom = !this.isScrolledToBottom)}>Scroll on new messages</label></div>
       </form>
     `
   }
@@ -302,28 +306,31 @@ export class AppComponent extends LitElement {
     lastMessageTimeStamp: Date | undefined,
     lastMessageAuthor: string | undefined
   ): any {
+    const messageFrom = message.from ?? ""
     const lastMessageInSameMinute = (message.stamp?.getTime() || 0) - 1000 * 60 < (lastMessageTimeStamp?.getTime() || 0)
     console.log(
       "Last Message Author",
       getBareJidFromJid(lastMessageAuthor ?? ""),
       "Current Message Author",
-      getBareJidFromJid(message.from)
+      getBareJidFromJid(messageFrom)
     )
     // const lastMessageSameAuthor = getBareJidFromJid(message.from ?? "") === getBareJidFromJid(lastMessageAuthor ?? "")
-    const date = new Intl.DateTimeFormat(undefined, {
-      year: "numeric",
-      month: "long",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(new Date(message.stamp))
-    const name = this.roster.find((c) => c.jid === getBareJidFromJid(message.from!))?.name ?? message.from
-    const isFromMe = getBareJidFromJid(message.from ?? "") === getBareJidFromJid(this.connection.jid ?? "")
+    const date = message.stamp
+      ? new Intl.DateTimeFormat(undefined, {
+          year: "numeric",
+          month: "long",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+        }).format(message.stamp)
+      : ""
+    const name = this.roster.find((c) => c.jid === getBareJidFromJid(messageFrom))?.name ?? message.from
+    const isFromMe = getBareJidFromJid(messageFrom) === getBareJidFromJid(this.connection.jid ?? "")
     const shouldRenderAuthor =
-      !lastMessageAuthor || getBareJidFromJid(lastMessageAuthor) !== getBareJidFromJid(message.from) || !lastMessageInSameMinute
+      !lastMessageAuthor || getBareJidFromJid(lastMessageAuthor) !== getBareJidFromJid(messageFrom) || !lastMessageInSameMinute
     console.log(shouldRenderAuthor, message, lastMessageAuthor, lastMessageTimeStamp)
     return html`
-    <chat-message .isFromMe=${isFromMe} .date=${new Date(message.stamp)}>
+    <chat-message .isFromMe=${isFromMe} .date=${message.stamp}>
     <span slot="date">${
       lastMessageInSameMinute
         ? nothing
@@ -339,7 +346,7 @@ export class AppComponent extends LitElement {
     if (this.isConnected) {
       return html`<roster-list .jid=${this.jid} @selected=${(event: CustomEvent<string>) => this.updateJid(event.detail)} .roster=${this.roster}></roster-list>
       <div style="display: flex; flex-direction: column; padding: var(--padding-base);">
-      <button @click=${(e) => {
+      <button @click=${() => {
         const jid = prompt("JID to Add To Roster")
         if (!jid) return
         const name = prompt("Name")

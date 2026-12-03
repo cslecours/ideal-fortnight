@@ -26,9 +26,9 @@ export class AuthForm extends HTMLElement {
       return
     }
     this.shadowRoot.innerHTML = `<form method="${this.getAttribute("method")}">
-        <label>XMPP : <input name="url" type="text" value="${this.data.url ?? ""}" /></label>
-        <label>User : <input name="user" type="text" value="${this.data.user ?? ""}" /></label>
-        <label>Pass : <input name="password" id="authForm-password" value="${this.data.password ?? ""}" /></label>
+        <label>XMPP : <input name="url" type="text" value="${this.data?.url ?? ""}" /></label>
+        <label>User : <input name="user" type="text" value="${this.data?.user ?? ""}" /></label>
+        <label>Pass : <input name="password" id="authForm-password" value="${this.data?.password ?? ""}" /></label>
         <button type="submit">Save</button>
       </form>`
 

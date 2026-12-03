@@ -162,6 +162,13 @@ export class PubSubPlugin {
   }
 
   /**
+   * Return the bare JID of the currently authenticated user, if available.
+   */
+  getOwnBareJid(): string | undefined {
+    return this.xmpp.jid ? getBareJidFromJid(this.xmpp.jid) : undefined
+  }
+
+  /**
    * Register a PEP `<node>+notify` feature with DiscoPlugin (XEP-0163 §5).
    */
   registerNotifyFeature(node: string): Promise<string> | undefined {

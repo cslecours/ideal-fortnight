@@ -20,6 +20,7 @@ export const Namespaces = {
   // XMPP.Bookmarks
   PRIVATE: "jabber:iq:private",
   BOOKMARKS: "storage:bookmarks",
+  BOOKMARKS_NATIVE: "urn:xmpp:bookmarks:1",
   PRIVACY: "jabber:iq:privacy",
   DELAY: "jabber:x:delay",
   DELAY_URN: "urn:xmpp:delay",

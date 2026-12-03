@@ -47,6 +47,15 @@ export { buildForwarded, type ForwardedStanza, parseForwarded } from "./xmpp/ext
 export { buildRsmSet, parseRsmSet, type RsmRequest, type RsmSet } from "./xmpp/extensions/rsm"
 export { getBareJidFromJid, getDomain, getNodeFromJid, getResourceFromJid, type ParsedJid, parseJid } from "./xmpp/jid"
 export {
+  BOOKMARKS_PUBLISH_OPTIONS,
+  type Bookmark,
+  type BookmarksChangeEvent,
+  BookmarksPlugin,
+  type BookmarksPluginOptions,
+  buildBookmarkConference,
+  parseBookmarkItem,
+} from "./xmpp/muc/BookmarksPlugin"
+export {
   type MucAffiliation,
   type MucJoinOptions,
   type MucMessage,

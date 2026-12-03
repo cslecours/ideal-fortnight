@@ -158,4 +158,74 @@ describe("MessageArchiveManagementPlugin", () => {
 
     await expect(promise).rejects.toBeInstanceOf(StanzaError)
   })
+
+  it("builds XEP-0004 filter forms, supports <flip-page/>, preserves filters on pagination, and unwraps typed messages", async () => {
+    const { connection, getSentXml, emitIncoming } = createMockConnection("alice@example.com/web")
+    const mam = new MessageArchiveManagementPlugin(connection)
+
+    const start = new Date("2026-05-01T00:00:00.000Z")
+    const promise = mam.query({
+      with: "bob@example.com",
+      start,
+      end: "2026-05-02T00:00:00.000Z",
+      flipPage: true,
+      max: 10,
+    })
+
+    const sent = parseXml(getSentXml())
+    const iqId = sent.getAttribute("id")
+    const queryEl = sent.getElementsByTagName("query").item(0)
+    const queryid = queryEl?.getAttribute("queryid")
+
+    // Verify XEP-0004 submit form & flip-page
+    const formEl = sent.getElementsByTagName("x").item(0)
+    expect(formEl?.getAttribute("xmlns")).toBe("jabber:x:data")
+    expect(formEl?.getAttribute("type")).toBe("submit")
+    const fields = Array.from(sent.getElementsByTagName("field")).map((f) => [
+      f.getAttribute("var"),
+      f.getElementsByTagName("value").item(0)?.textContent,
+    ])
+    expect(fields).toContainEqual(["FORM_TYPE", "urn:xmpp:mam:2"])
+    expect(fields).toContainEqual(["with", "bob@example.com"])
+    expect(fields).toContainEqual(["start", "2026-05-01T00:00:00.000Z"])
+    expect(fields).toContainEqual(["end", "2026-05-02T00:00:00.000Z"])
+    expect(sent.getElementsByTagName("flip-page").length).toBe(1)
+
+    emitIncoming(
+      `<message xmlns="jabber:client" to="alice@example.com/web">
+        <result xmlns="urn:xmpp:mam:2" queryid="${queryid}" id="arc-42">
+          <forwarded xmlns="urn:xmpp:forward:0">
+            <delay xmlns="urn:xmpp:delay" stamp="2026-05-01T12:00:00.000Z"/>
+            <message xmlns="jabber:client" from="bob@example.com/phone" to="alice@example.com" id="m-42" type="chat"><body>Archived hello</body></message>
+          </forwarded>
+        </result>
+      </message>`
+    )
+    emitIncoming(
+      `<iq xmlns="jabber:client" type="result" id="${iqId}"><fin xmlns="urn:xmpp:mam:2"><set xmlns="http://jabber.org/protocol/rsm"><first>arc-42</first><last>arc-42</last></set></fin></iq>`
+    )
+
+    const res = await promise
+    expect(res.messages).toHaveLength(1)
+    expect(res.messages[0]).toMatchObject({
+      archiveId: "arc-42",
+      queryId: queryid,
+      from: "bob@example.com/phone",
+      to: "alice@example.com",
+      id: "m-42",
+      type: "chat",
+      body: "Archived hello",
+    })
+    expect(res.messages[0].delay?.stamp.toISOString()).toBe("2026-05-01T12:00:00.000Z")
+
+    // Pagination params preserve filter fields
+    expect(res.previousPageParams()).toMatchObject({
+      with: "bob@example.com",
+      start,
+      end: "2026-05-02T00:00:00.000Z",
+      flipPage: true,
+      max: 10,
+      before: "arc-42",
+    })
+  })
 })

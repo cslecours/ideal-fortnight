@@ -49,9 +49,24 @@ export { getBareJidFromJid, getDomain, getNodeFromJid, getResourceFromJid, type 
 export { MucSubPlugin as MucPlugin } from "./xmpp/muc/MucPlugin"
 export { MucSubPlugin } from "./xmpp/muc/MucSubPlugin"
 export { Namespaces } from "./xmpp/namespaces"
-export { enableCarbon, withCarbons } from "./xmpp/plugins/Carbon"
+export {
+  type CarbonMessage,
+  CarbonsPlugin,
+  type CarbonsPluginOptions,
+  disableCarbon,
+  enableCarbon,
+  parseCarbonMessage,
+  privateCarbonHint,
+  withCarbons,
+} from "./xmpp/plugins/Carbon"
 export { ChatStatesPlugin } from "./xmpp/plugins/ChatStates"
-export { MessageArchiveManagementPlugin, type QueryOptions, type QueryResult } from "./xmpp/plugins/MessageArchive"
+export {
+  type ArchivedMessage,
+  MessageArchiveManagementPlugin,
+  parseMamResult,
+  type QueryOptions,
+  type QueryResult,
+} from "./xmpp/plugins/MessageArchive"
 export {
   resumeStream,
   SM_NAMESPACE,

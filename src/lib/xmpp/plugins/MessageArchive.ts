@@ -1,5 +1,9 @@
+import { createElement } from "../../xml/createElement"
 import { isElement } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
+import { buildSubmitForm } from "../extensions/dataForms"
+import type { DelayInfo } from "../extensions/delay"
+import { parseForwarded } from "../extensions/forwarding"
 import { buildRsmSet, parseRsmSet, type RsmSet } from "../extensions/rsm"
 import { getBareJidFromJid } from "../jid"
 import { Namespaces } from "../namespaces"
@@ -10,15 +14,44 @@ import { detectErrors } from "../xmpp.errors"
 export type { RsmSet }
 
 export interface QueryOptions {
+  /** Archive JID (omit to query your own archive). */
   jid?: string
   queryid?: string
+  /** Filter archive by peer JID (XEP-0313 `with` field). */
+  with?: string
+  /** Filter archive for messages on or after this timestamp (XEP-0313 `start` field). */
+  start?: Date | string
+  /** Filter archive for messages on or before this timestamp (XEP-0313 `end` field). */
+  end?: Date | string
+  /** Filter messages before a specific archive ID (MAM:2 `before-id` field). */
+  beforeId?: string
+  /** Filter messages after a specific archive ID (MAM:2 `after-id` field). */
+  afterId?: string
+  /** Filter specific archive IDs (MAM:2 `ids` field). */
+  ids?: string[]
+  /** Reverse page order (newest first) per XEP-0313 `<flip-page/>`. */
+  flipPage?: boolean
   before?: string
   after?: string
   max?: number
 }
 
+export interface ArchivedMessage {
+  archiveId: string
+  queryId?: string
+  message: Element
+  delay?: DelayInfo
+  from?: string
+  to?: string
+  id?: string
+  type?: string
+  body?: string
+  rawResult: Element
+}
+
 export interface QueryResult {
   results: Element[]
+  messages: ArchivedMessage[]
   fin: { complete: boolean }
   set: RsmSet
   hasNextPage: boolean
@@ -30,6 +63,64 @@ function findMamResult(element: Element): Element | undefined {
   return Array.from(element.childNodes).find(
     (node): node is Element => isElement(node) && node.tagName === "result" && node.getAttribute("xmlns") === Namespaces.MAM
   )
+}
+
+export function parseMamResult(element: Element): ArchivedMessage | undefined {
+  const resultEl = element.tagName === "result" && element.getAttribute("xmlns") === Namespaces.MAM ? element : findMamResult(element)
+  if (!resultEl) {
+    return undefined
+  }
+  const archiveId = resultEl.getAttribute("id")
+  if (!archiveId) {
+    return undefined
+  }
+  const forwarded = parseForwarded(resultEl)
+  if (!forwarded || forwarded.stanza.tagName !== "message") {
+    return undefined
+  }
+  const inner = forwarded.stanza
+  const bodyEl = inner.getElementsByTagName("body").item(0)
+
+  return {
+    archiveId,
+    queryId: resultEl.getAttribute("queryid") ?? undefined,
+    message: inner,
+    ...(forwarded.delay ? { delay: forwarded.delay } : {}),
+    from: inner.getAttribute("from") ?? undefined,
+    to: inner.getAttribute("to") ?? undefined,
+    id: inner.getAttribute("id") ?? undefined,
+    type: inner.getAttribute("type") ?? undefined,
+    body: bodyEl?.textContent ?? undefined,
+    rawResult: element,
+  }
+}
+
+function toIsoString(value: Date | string | undefined): string | undefined {
+  if (value === undefined) return undefined
+  return value instanceof Date ? value.toISOString() : value
+}
+
+function buildMamFilterForm(options: QueryOptions): XmlElement | undefined {
+  const hasFilter =
+    options.with !== undefined ||
+    options.start !== undefined ||
+    options.end !== undefined ||
+    options.beforeId !== undefined ||
+    options.afterId !== undefined ||
+    (options.ids !== undefined && options.ids.length > 0)
+
+  if (!hasFilter) {
+    return undefined
+  }
+
+  return buildSubmitForm(Namespaces.MAM, {
+    with: options.with,
+    start: toIsoString(options.start),
+    end: toIsoString(options.end),
+    "before-id": options.beforeId,
+    "after-id": options.afterId,
+    ids: options.ids,
+  })
 }
 
 function matchesArchiveFrom(fromAttr: string | null, targetJid: string | undefined, selfJid: string | undefined): boolean {
@@ -48,6 +139,7 @@ export class MessageArchiveManagementPlugin {
 
   query(options: QueryOptions, queryChildren: XmlElement[] = []): Promise<QueryResult> {
     const result: Element[] = []
+    const messages: ArchivedMessage[] = []
     const id = crypto.randomUUID()
     const queryid = options.queryid ?? crypto.randomUUID()
 
@@ -57,17 +149,34 @@ export class MessageArchiveManagementPlugin {
       after: options.after,
     })
 
+    const filterForm = buildMamFilterForm(options)
+    const children: XmlElement[] = [
+      ...(filterForm ? [filterForm] : []),
+      ...queryChildren,
+      rsmSet,
+      ...(options.flipPage ? [createElement("flip-page")] : []),
+    ]
+
+    const sharedPaginationFields: Omit<QueryOptions, "queryid" | "before" | "after"> = {
+      jid: options.jid,
+      max: options.max,
+      ...(options.with !== undefined ? { with: options.with } : {}),
+      ...(options.start !== undefined ? { start: options.start } : {}),
+      ...(options.end !== undefined ? { end: options.end } : {}),
+      ...(options.flipPage ? { flipPage: true } : {}),
+    }
+
     const xmppRequest = this.xmpp.sendAsync(
-      iqStanza(
-        "set",
-        { to: options.jid, from: this.xmpp.jid, id },
-        queryStanzaPart({ xmlns: Namespaces.MAM, queryid }, [...queryChildren, rsmSet])
-      ),
+      iqStanza("set", { to: options.jid, from: this.xmpp.jid, id }, queryStanzaPart({ xmlns: Namespaces.MAM, queryid }, children)),
       (e) => {
         if (e.tagName === "message") {
           const mamResult = findMamResult(e)
           if (mamResult?.getAttribute("queryid") === queryid) {
             result.push(e)
+            const parsed = parseMamResult(e)
+            if (parsed) {
+              messages.push(parsed)
+            }
           }
           return null
         }
@@ -92,14 +201,13 @@ export class MessageArchiveManagementPlugin {
 
           return {
             results: result,
+            messages,
             hasNextPage: !fin.complete,
             nextPageParams: () => {
-              return !fin.complete && lastId ? { jid: options.jid, queryid: crypto.randomUUID(), max: options.max, after: lastId } : false
+              return !fin.complete && lastId ? { ...sharedPaginationFields, queryid: crypto.randomUUID(), after: lastId } : false
             },
             previousPageParams: () => {
-              return !fin.complete && firstId
-                ? { jid: options.jid, queryid: crypto.randomUUID(), max: options.max, before: firstId }
-                : false
+              return !fin.complete && firstId ? { ...sharedPaginationFields, queryid: crypto.randomUUID(), before: firstId } : false
             },
             fin,
             set,

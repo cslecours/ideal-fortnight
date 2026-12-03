@@ -59,6 +59,15 @@ export {
 export { MucSubPlugin } from "./xmpp/muc/MucSubPlugin"
 export { Namespaces } from "./xmpp/namespaces"
 export {
+  BlockingPlugin,
+  type BlockingPluginOptions,
+  type BlocklistChangeAction,
+  type BlocklistChangeEvent,
+  blockElement,
+  blocklistQueryElement,
+  unblockElement,
+} from "./xmpp/plugins/BlockingPlugin"
+export {
   type CarbonMessage,
   CarbonsPlugin,
   type CarbonsPluginOptions,

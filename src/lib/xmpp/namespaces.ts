@@ -28,6 +28,8 @@ export const Namespaces = {
   CHATSTATES: "http://jabber.org/protocol/chatstates",
   SM: "urn:xmpp:sm:3",
   CSI: "urn:xmpp:csi:0",
+  BLOCKING: "urn:xmpp:blocking",
+  BLOCKING_ERRORS: "urn:xmpp:blocking:errors",
   PING: "urn:xmpp:ping",
   PUBSUB: "http://jabber.org/protocol/pubsub",
   // XMPP.Caps

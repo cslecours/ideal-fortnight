@@ -76,7 +76,22 @@ export {
   withStreamManagement,
 } from "./xmpp/plugins/StreamManagement"
 export { VCardTempPlugin } from "./xmpp/plugins/VCardPlugin"
-export { Roster, type RosterItem } from "./xmpp/roster/RosterPlugin"
+export {
+  type PresenceInfo,
+  PresencePlugin,
+  type PresenceShow,
+  type PresenceType,
+  parsePresence,
+} from "./xmpp/presence/PresencePlugin"
+export {
+  parseRosterItem,
+  Roster,
+  type RosterCacheSnapshot,
+  type RosterItem,
+  type RosterPushItem,
+  type RosterSubscription,
+} from "./xmpp/roster/RosterPlugin"
+export { rosterGet, rosterSet } from "./xmpp/roster/rosterStanzas"
 export {
   capabilitiesStanzaPart,
   type IqStanzaAttrs,

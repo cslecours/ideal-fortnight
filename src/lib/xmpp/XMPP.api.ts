@@ -1,5 +1,6 @@
 import type { XmlAttributes, XmlElement, XmlNode } from "../xml/xmlElement"
 import type { IqStanzaAttrs } from "./stanza"
+import type { featureDetection } from "./stream/featureDetection"
 import type { XMPPConnectionState } from "./XMPPConnection"
 import type { StreamError } from "./xmpp.errors"
 
@@ -12,7 +13,8 @@ export interface IqHandlerCriteria {
 export type IqHandler = (iq: Element, child: Element) => XmlNode | undefined | Promise<XmlNode | undefined> | void
 
 export interface XMPPPluginAPI {
-  context: { domain?: string }
+  jid?: string
+  context: { domain?: string; features?: ReturnType<typeof featureDetection> }
   sendAsync<T>(element: XmlElement, mapFilter: (e: Element) => T | null, msTimeout?: number): Promise<NonNullable<T>>
   sendMessage(attrs: { to: string; type: string }, children?: XmlElement): void
   sendPresence(attrs?: { to?: string; type?: string }, children?: XmlNode): void

@@ -3,8 +3,12 @@ import type { XmlNode } from "../../xml/xmlElement"
 import { Namespaces } from "../namespaces"
 import { queryStanzaPart } from "../stanza"
 
-const rosterQuery = (children?: XmlNode) => queryStanzaPart({ xmlns: Namespaces.ROSTER }, children)
+const rosterQuery = (children?: XmlNode, ver?: string) =>
+  queryStanzaPart({ xmlns: Namespaces.ROSTER, ...(ver !== undefined ? { ver } : {}) }, children)
 
-export const rosterGet = () => rosterQuery()
+export const rosterGet = (ver?: string) => rosterQuery(undefined, ver)
 
-export const rosterSet = (jid: string, name?: string, subscription?: string) => rosterQuery(h("item", { jid, subscription, name }))
+export const rosterSet = (jid: string, name?: string, subscription?: string, groups?: string[]) => {
+  const groupElements = groups?.map((g) => h("group", {}, g))
+  return rosterQuery(h("item", { jid, subscription, name }, groupElements && groupElements.length > 0 ? groupElements : undefined))
+}

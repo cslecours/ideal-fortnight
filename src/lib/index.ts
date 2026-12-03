@@ -46,7 +46,16 @@ export { buildDelay, type DelayInfo, parseDelay } from "./xmpp/extensions/delay"
 export { buildForwarded, type ForwardedStanza, parseForwarded } from "./xmpp/extensions/forwarding"
 export { buildRsmSet, parseRsmSet, type RsmRequest, type RsmSet } from "./xmpp/extensions/rsm"
 export { getBareJidFromJid, getDomain, getNodeFromJid, getResourceFromJid, type ParsedJid, parseJid } from "./xmpp/jid"
-export { MucSubPlugin as MucPlugin } from "./xmpp/muc/MucPlugin"
+export {
+  type MucAffiliation,
+  type MucJoinOptions,
+  type MucMessage,
+  type MucOccupant,
+  type MucOccupantEvent,
+  MucPlugin,
+  type MucRole,
+  type MucRoomState,
+} from "./xmpp/muc/MucPlugin"
 export { MucSubPlugin } from "./xmpp/muc/MucSubPlugin"
 export { Namespaces } from "./xmpp/namespaces"
 export {

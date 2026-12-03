@@ -16,7 +16,7 @@ export interface XMPPPluginAPI {
   jid?: string
   context: { domain?: string; features?: ReturnType<typeof featureDetection> }
   sendAsync<T>(element: XmlElement, mapFilter: (e: Element) => T | null, msTimeout?: number): Promise<NonNullable<T>>
-  sendMessage(attrs: { to: string; type: string }, children?: XmlElement): void
+  sendMessage(attrs: { to: string; type: string }, children?: XmlNode): void
   sendPresence(attrs?: { to?: string; type?: string }, children?: XmlNode): void
   sendIq(type: "set" | "get", attrs: Omit<IqStanzaAttrs, "id"> & XmlAttributes, stanza: XmlElement, msTimeout?: number): Promise<Element>
   on(filter: { tagName: string; xmlns?: string }, callback: (e: Element) => void | XmlElement): () => void

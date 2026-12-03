@@ -5,7 +5,7 @@ import type { XMPPPluginAPI } from "../XMPP.api"
 import { SASLError } from "../xmpp.errors"
 import type { AuthData } from "./auth.models"
 import { anonymousAuthChallenge, plainAuthChallenge, xOauth2Challenge } from "./sasl"
-import { createScramSession, type ScramMechanism } from "./scram"
+import { createScramSession, type ScramDowngradeProtectionOptions, type ScramMechanism } from "./scram"
 import { authResponseStanza, authStanza } from "./XmlAuthMessages"
 
 const MECHANISM_PREFERENCE = ["SCRAM-SHA-256", "SCRAM-SHA-1", "PLAIN", "X-OAUTH2"] as const
@@ -30,8 +30,20 @@ function parseSaslReply(element: Element): SaslReply | null {
   throw new Error(`Not supported ${element.tagName}`)
 }
 
-async function doScramAuth(xmpp: XMPPPluginAPI, mechanism: ScramMechanism, auth: AuthData): Promise<true> {
-  const session = await createScramSession(mechanism, auth)
+export interface DoAuthOptions {
+  /** XEP-0440 channel-binding types advertised by the server (for XEP-0474 verification). */
+  channelBindings?: string[]
+  /** Require XEP-0474 downgrade protection attribute on SCRAM challenges. */
+  requireDowngradeProtection?: boolean
+}
+
+async function doScramAuth(
+  xmpp: XMPPPluginAPI,
+  mechanism: ScramMechanism,
+  auth: AuthData,
+  downgradeProtection?: ScramDowngradeProtectionOptions
+): Promise<true> {
+  const session = await createScramSession(mechanism, auth, undefined, downgradeProtection)
   const challengeReply = await xmpp.sendAsync(authStanza(mechanism, utf8ToB64(session.clientFirstMessage)), parseSaslReply)
 
   if (challengeReply.type !== "challenge") {
@@ -53,7 +65,7 @@ async function doScramAuth(xmpp: XMPPPluginAPI, mechanism: ScramMechanism, auth:
   return true
 }
 
-export async function doAuth(xmpp: XMPPPluginAPI, mechanisms: string[], auth: AuthData) {
+export async function doAuth(xmpp: XMPPPluginAPI, mechanisms: string[], auth: AuthData, options?: DoAuthOptions) {
   const wantsAnonymous = auth.anonymous === true || (!auth.authcid && !auth.pass)
   if (wantsAnonymous) {
     if (!mechanisms.includes("ANONYMOUS")) {
@@ -77,7 +89,11 @@ export async function doAuth(xmpp: XMPPPluginAPI, mechanisms: string[], auth: Au
   }
 
   if (selected === "SCRAM-SHA-256" || selected === "SCRAM-SHA-1") {
-    return await doScramAuth(xmpp, selected, auth)
+    return await doScramAuth(xmpp, selected, auth, {
+      mechanisms,
+      channelBindings: options?.channelBindings,
+      requireDowngradeProtection: options?.requireDowngradeProtection,
+    })
   }
 
   const authChallenge = singleStepMechanisms[selected]

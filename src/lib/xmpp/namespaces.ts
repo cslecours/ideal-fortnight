@@ -8,6 +8,7 @@ export const Namespaces = {
   DISCO_ITEMS: "http://jabber.org/protocol/disco#items",
   MUC: "http://jabber.org/protocol/muc",
   SASL: "urn:ietf:params:xml:ns:xmpp-sasl",
+  SASL_CB: "urn:xmpp:sasl-cb:0",
   STREAM: "http://etherx.jabber.org/streams",
   STREAMS: "urn:ietf:params:xml:ns:xmpp-streams",
   FRAMING: "urn:ietf:params:xml:ns:xmpp-framing",

@@ -8,7 +8,15 @@ export { isElement, isTextNode, parseXml } from "./xml/parseXml"
 export { createDocumentElement, render } from "./xml/render"
 export type { XmlAttributes, XmlElement, XmlNode } from "./xml/xmlElement"
 export type { AuthData } from "./xmpp/auth/auth.models"
-export { createScramSession, type ScramMechanism, type ScramSession } from "./xmpp/auth/scram"
+export {
+  buildDowngradeProtectionString,
+  computeDowngradeProtectionHash,
+  createScramSession,
+  type DowngradeProtectionFormat,
+  type ScramDowngradeProtectionOptions,
+  type ScramMechanism,
+  type ScramSession,
+} from "./xmpp/auth/scram"
 export {
   buildCapabilities,
   type Capabilities,
@@ -238,7 +246,7 @@ export {
   presenceStanza,
   queryStanzaPart,
 } from "./xmpp/stanza"
-export { featureDetection, hasFeature, isStreamFeatures } from "./xmpp/stream/featureDetection"
+export { extractChannelBindingTypes, featureDetection, hasFeature, isStreamFeatures } from "./xmpp/stream/featureDetection"
 export type { IqHandler, IqHandlerCriteria, XMPPPluginAPI } from "./xmpp/XMPP.api"
 export {
   type ClientMessage,

@@ -1,9 +1,21 @@
 import { b64ToBytes, bytesToB64, utf8ToB64 } from "../../crypto/b64"
 import { digest, type HashAlgorithm, hmac, pbkdf2, randomBytes } from "../../crypto/crypto.ponyfill"
+import { compareOctets } from "../disco/caps/capabilities"
 import { SASLError } from "../xmpp.errors"
 import type { AuthData } from "./auth.models"
 
 export type ScramMechanism = "SCRAM-SHA-1" | "SCRAM-SHA-256"
+
+export type DowngradeProtectionFormat = "rs-us" | "comma-pipe"
+
+export interface ScramDowngradeProtectionOptions {
+  /** All SASL mechanism names advertised by the server in stream features. */
+  mechanisms: string[]
+  /** XEP-0440 channel-binding types advertised by the server (omit if feature was absent). */
+  channelBindings?: string[]
+  /** If true, abort with `SASLError("downgrade-protection-missing")` when server omits `d=`/`h=`. */
+  requireDowngradeProtection?: boolean
+}
 
 const HASH_CONFIG: Record<ScramMechanism, { algorithm: HashAlgorithm; lengthBytes: number }> = {
   "SCRAM-SHA-1": { algorithm: "SHA-1", lengthBytes: 20 },
@@ -55,17 +67,91 @@ function parseScramAttributes(message: string): Record<string, string> {
   return attrs
 }
 
+/**
+ * Build the XEP-0474 canonical downgrade protection input string by sorting advertised SASL
+ * mechanisms (and optional XEP-0440 channel-binding types) using RFC 4790 §9.3 `i;octet` collation.
+ */
+export function buildDowngradeProtectionString(
+  mechanisms: string[],
+  channelBindings?: string[],
+  format: DowngradeProtectionFormat = "rs-us"
+): string {
+  const itemSep = format === "rs-us" ? "\x1e" : ","
+  const sectionSep = format === "rs-us" ? "\x1f" : "|"
+
+  const sortedMechs = [...mechanisms].sort(compareOctets).join(itemSep)
+  if (channelBindings && channelBindings.length > 0) {
+    const sortedCbs = [...channelBindings].sort(compareOctets).join(itemSep)
+    return `${sortedMechs}${sectionSep}${sortedCbs}`
+  }
+  return sortedMechs
+}
+
+/**
+ * Compute the Base64-encoded XEP-0474 downgrade protection hash using the active SCRAM mechanism's hash function.
+ */
+export async function computeDowngradeProtectionHash(
+  mechanism: ScramMechanism,
+  mechanisms: string[],
+  channelBindings?: string[],
+  format: DowngradeProtectionFormat = "rs-us"
+): Promise<string> {
+  const { algorithm } = HASH_CONFIG[mechanism]
+  const canonical = buildDowngradeProtectionString(mechanisms, channelBindings, format)
+  const hashBytes = await digest(algorithm, toUtf8Bytes(canonical))
+  return bytesToB64(hashBytes)
+}
+
+async function verifyDowngradeProtectionHash(
+  mechanism: ScramMechanism,
+  receivedB64: string,
+  options: ScramDowngradeProtectionOptions
+): Promise<void> {
+  let receivedBytes: Uint8Array
+  try {
+    receivedBytes = b64ToBytes(receivedB64)
+  } catch {
+    throw new SASLError("downgrade-detected")
+  }
+
+  const { algorithm } = HASH_CONFIG[mechanism]
+  const candidates: string[] = [
+    buildDowngradeProtectionString(options.mechanisms, options.channelBindings, "rs-us"),
+    buildDowngradeProtectionString(options.mechanisms, options.channelBindings, "comma-pipe"),
+  ]
+  // Some XEP-0474 implementations append the section separator even when channelBindings is empty
+  if (!options.channelBindings || options.channelBindings.length === 0) {
+    candidates.push(`${buildDowngradeProtectionString(options.mechanisms, undefined, "rs-us")}\x1f`)
+  }
+
+  for (const canonical of candidates) {
+    const expected = await digest(algorithm, toUtf8Bytes(canonical))
+    if (constantTimeEqual(receivedBytes, expected)) {
+      return
+    }
+  }
+
+  throw new SASLError("downgrade-detected")
+}
+
 export interface ScramSession {
   mechanism: ScramMechanism
   clientFirstMessage: string
+  /** True when the server-first message contained a verified XEP-0474 downgrade protection hash. */
+  readonly downgradeProtected: boolean
   processServerFirst(serverFirstMessage: string): Promise<string>
   verifyServerFinal(serverFinalMessage: string): void
 }
 
 /**
- * RFC 5802 (SCRAM-SHA-1) & RFC 7677 (SCRAM-SHA-256) client state machine.
+ * RFC 5802 (SCRAM-SHA-1), RFC 7677 (SCRAM-SHA-256), & XEP-0474 (Downgrade Protection) client state machine.
  */
-export async function createScramSession(mechanism: ScramMechanism, auth: AuthData, nonceOverride?: string): Promise<ScramSession> {
+export async function createScramSession(
+  mechanism: ScramMechanism,
+  auth: AuthData,
+  nonceOverride?: string,
+  downgradeProtection?: ScramDowngradeProtectionOptions
+): Promise<ScramSession> {
   const { algorithm, lengthBytes } = HASH_CONFIG[mechanism]
   const clientNonce = nonceOverride ?? bytesToB64(await randomBytes(18))
 
@@ -77,10 +163,14 @@ export async function createScramSession(mechanism: ScramMechanism, auth: AuthDa
   const clientFirstMessage = gs2Header + clientFirstMessageBare
 
   let expectedServerSignature: Uint8Array | undefined
+  let downgradeProtected = false
 
   return {
     mechanism,
     clientFirstMessage,
+    get downgradeProtected() {
+      return downgradeProtected
+    },
 
     async processServerFirst(serverFirstMessage: string): Promise<string> {
       const attrs = parseScramAttributes(serverFirstMessage)
@@ -93,6 +183,17 @@ export async function createScramSession(mechanism: ScramMechanism, auth: AuthDa
       }
       if (!saltB64 || !Number.isInteger(iterations) || iterations < 1) {
         throw new SASLError("invalid-server-challenge")
+      }
+
+      // XEP-0474: verify downgrade protection hash (`d=` or legacy `h=`) when advertised mechanisms are known
+      const serverDowngradeAttr = attrs.d ?? attrs.h
+      if (downgradeProtection) {
+        if (serverDowngradeAttr !== undefined) {
+          await verifyDowngradeProtectionHash(mechanism, serverDowngradeAttr, downgradeProtection)
+          downgradeProtected = true
+        } else if (downgradeProtection.requireDowngradeProtection) {
+          throw new SASLError("downgrade-protection-missing")
+        }
       }
 
       const salt = b64ToBytes(saltB64)

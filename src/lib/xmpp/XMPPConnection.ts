@@ -12,7 +12,7 @@ import { bindStanza, closeStanza, openStanza } from "./auth/XmlAuthMessages"
 import { type DiscoverAltConnectionsOptions, discoverWebSocketUrl } from "./discovery/altConnections"
 import { Namespaces } from "./namespaces"
 import { type IqStanzaAttrs, iqErrorStanza, iqResultStanza, iqStanza, presenceStanza } from "./stanza"
-import { featureDetection, hasFeature, isStreamFeatures } from "./stream/featureDetection"
+import { extractChannelBindingTypes, featureDetection, hasFeature, isStreamFeatures } from "./stream/featureDetection"
 import type { IqHandler, IqHandlerCriteria, XMPPPluginAPI } from "./XMPP.api"
 import { xmlStream } from "./xmlStream"
 import { BindError, detectErrors, parseStreamError, StanzaError, type StreamError } from "./xmpp.errors"
@@ -383,7 +383,8 @@ export class XMPPConnection implements XMPPPluginAPI {
 
       await this.requestFeatures(auth)
       const mechanisms = hasFeature(this.context.features, "mechanisms", Namespaces.SASL) ?? []
-      await doAuth(this, mechanisms, auth)
+      const channelBindings = extractChannelBindingTypes(this.context.features)
+      await doAuth(this, mechanisms, auth, { channelBindings })
       await this.requestFeatures(auth)
 
       let resumed = false

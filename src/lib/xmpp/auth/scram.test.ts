@@ -3,10 +3,11 @@ import { b64ToUtf8, utf8ToB64 } from "../../crypto/b64"
 import { parseXml } from "../../xml/parseXml"
 import { render } from "../../xml/render"
 import type { XmlElement } from "../../xml/xmlElement"
+import { extractChannelBindingTypes, featureDetection } from "../stream/featureDetection"
 import type { XMPPPluginAPI } from "../XMPP.api"
 import { SASLError } from "../xmpp.errors"
 import { doAuth } from "./auth"
-import { createScramSession } from "./scram"
+import { buildDowngradeProtectionString, computeDowngradeProtectionHash, createScramSession } from "./scram"
 
 describe("SCRAM SASL (RFC 5802 / RFC 7677)", () => {
   it("matches official RFC 5802 §5 SCRAM-SHA-1 test vector", async () => {
@@ -130,5 +131,66 @@ describe("SCRAM SASL (RFC 5802 / RFC 7677)", () => {
     expect(sent).toHaveLength(2)
     expect(sent[0].tagName).toBe("auth")
     expect(sent[1].tagName).toBe("response")
+  })
+
+  it("matches XEP-0474 §6.3 test vector and verifies d= hash in server-first", async () => {
+    const legacyHash = await computeDowngradeProtectionHash(
+      "SCRAM-SHA-1",
+      ["SCRAM-SHA-1-PLUS", "SCRAM-SHA-1"],
+      ["tls-server-end-point", "tls-exporter"],
+      "comma-pipe"
+    )
+    expect(legacyHash).toBe("dRc3RenuSY9ypgPpERowoaySQZY=")
+
+    const mechanisms = ["PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-1"]
+    const channelBindings = ["tls-exporter"]
+    expect(buildDowngradeProtectionString(mechanisms, channelBindings)).toBe("PLAIN\x1eSCRAM-SHA-1\x1eSCRAM-SHA-256\x1ftls-exporter")
+
+    const expectedD = await computeDowngradeProtectionHash("SCRAM-SHA-256", mechanisms, channelBindings)
+    const session = await createScramSession(
+      "SCRAM-SHA-256",
+      { domain: "example.com", authcid: "user", pass: "pencil" },
+      "rOprNGfwEbeRWgbNEkqO",
+      { mechanisms, channelBindings }
+    )
+
+    const clientFinal = await session.processServerFirst(`r=rOprNGfwEbeRWgbNEkqOserver,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096,d=${expectedD}`)
+    expect(clientFinal).toContain("p=")
+    expect(session.downgradeProtected).toBe(true)
+  })
+
+  it("rejects MITM downgrade when server d= hash does not match advertised mechanisms", async () => {
+    // Server actually advertised SCRAM-SHA-256-PLUS + SCRAM-SHA-256, but MITM stripped -PLUS
+    const realServerHash = await computeDowngradeProtectionHash("SCRAM-SHA-256", ["SCRAM-SHA-256", "SCRAM-SHA-256-PLUS"], ["tls-exporter"])
+    const session = await createScramSession("SCRAM-SHA-256", { domain: "example.com", authcid: "user", pass: "pencil" }, "clientNonce", {
+      mechanisms: ["SCRAM-SHA-256"],
+      channelBindings: ["tls-exporter"],
+    })
+
+    await expect(
+      session.processServerFirst(`r=clientNonceServer,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096,d=${realServerHash}`)
+    ).rejects.toMatchObject({
+      name: "SASLError",
+      condition: "downgrade-detected",
+    })
+  })
+
+  it("enforces requireDowngradeProtection and parses XEP-0440 channel bindings from stream features", async () => {
+    const featuresEl = parseXml(
+      '<stream:features xmlns:stream="http://etherx.jabber.org/streams">' +
+        '<sasl-channel-binding xmlns="urn:xmpp:sasl-cb:0"><channel-binding type="tls-exporter"/><channel-binding type="tls-server-end-point"/></sasl-channel-binding>' +
+        "</stream:features>"
+    )
+    expect(extractChannelBindingTypes(featureDetection(featuresEl))).toEqual(["tls-exporter", "tls-server-end-point"])
+
+    const session = await createScramSession("SCRAM-SHA-256", { domain: "example.com", authcid: "user", pass: "pencil" }, "clientNonce", {
+      mechanisms: ["SCRAM-SHA-256"],
+      requireDowngradeProtection: true,
+    })
+
+    await expect(session.processServerFirst("r=clientNonceServer,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096")).rejects.toMatchObject({
+      name: "SASLError",
+      condition: "downgrade-protection-missing",
+    })
   })
 })

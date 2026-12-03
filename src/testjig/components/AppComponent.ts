@@ -6,7 +6,7 @@ import { createElement } from "../../lib/xml/createElement"
 import { parseXml } from "../../lib/xml/parseXml"
 import { render } from "../../lib/xml/render"
 import { DiscoPlugin } from "../../lib/xmpp/disco/discoPlugin"
-import { getBareJidFromJid, getDomain, getNodeFromJid, getResourceFromJid } from "../../lib/xmpp/jid"
+import { getBareJidFromJid, parseJid } from "../../lib/xmpp/jid"
 import { withCarbons } from "../../lib/xmpp/plugins/Carbon"
 import { MessageArchiveManagementPlugin, type QueryResult } from "../../lib/xmpp/plugins/MessageArchive"
 import { withStreamManagement } from "../../lib/xmpp/plugins/StreamManagement"
@@ -140,13 +140,14 @@ export class AppComponent extends LitElement {
 
   async attemptConnection() {
     if (this.authData?.user && this.authData?.password && this.authData?.url) {
+      const { local, bare, domain, resource } = parseJid(this.authData.user)
       await this.connection.connect({
         url: this.authData.url,
         auth: {
-          authcid: getNodeFromJid(this.authData.user),
-          authzid: getBareJidFromJid(this.authData.user),
-          domain: getDomain(this.authData.user),
-          resource: getResourceFromJid(this.authData.user) + crypto.randomUUID().slice(30),
+          authcid: local ?? "",
+          authzid: bare,
+          domain,
+          resource: (resource ?? "") + crypto.randomUUID().slice(30),
           pass: this.authData.password.trim(),
         },
       })

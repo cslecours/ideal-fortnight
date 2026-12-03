@@ -68,8 +68,19 @@ export class StanzaError extends Error {
 export class SASLError extends Error {
   name = "SASLError"
 
-  constructor() {
-    super("SASLError")
+  constructor(public condition?: string) {
+    super(condition ? `SASLError: ${condition}` : "SASLError")
+  }
+}
+
+export class StreamError extends Error {
+  name = "StreamError"
+
+  constructor(
+    public condition: string,
+    public text?: string
+  ) {
+    super(text ? `StreamError (${condition}): ${text}` : `StreamError: ${condition}`)
   }
 }
 
@@ -81,11 +92,19 @@ export class BindError extends Error {
   }
 }
 
+export function parseStreamError(element: Element): StreamError {
+  const children = Array.from(element.childNodes).filter(isElement)
+  const condition =
+    children.find((x) => x.getAttribute("xmlns") === Namespaces.STREAMS && x.tagName !== "text")?.tagName ?? "undefined-condition"
+  const text = children.find((x) => x.getAttribute("xmlns") === Namespaces.STREAMS && x.tagName === "text")?.textContent ?? undefined
+  return new StreamError(condition, text)
+}
+
 export function detectErrors(element: Element) {
   const errorElement = Array.from(element.getElementsByTagName("error"))?.[0]
   if (errorElement) {
     const errorCondition = Array.from(errorElement.childNodes).find(
-      (x): x is Element => isElement(x) && x.getAttribute("xmlns") === Namespaces.STANZAS && x.tagName != "text"
+      (x): x is Element => isElement(x) && x.getAttribute("xmlns") === Namespaces.STANZAS && x.tagName !== "text"
     )?.tagName as DefinedConditions
     throw new StanzaError(errorElement.getAttribute("type") as ErrorType, errorCondition)
   }

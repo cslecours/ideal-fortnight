@@ -21,6 +21,8 @@ export async function doAuth(xmpp: XMPPPluginAPI, mechanisms: string[], auth: Au
       }
     }
   }
+
+  throw new SASLError("no-supported-mechanism")
 }
 
 export function handleAuthResult(element: Element): true | null {
@@ -29,7 +31,8 @@ export function handleAuthResult(element: Element): true | null {
   }
 
   if (element.tagName === "failure") {
-    throw new SASLError()
+    const condition = Array.from(element.childNodes).find((n): n is Element => isElement(n) && n.tagName !== "text")?.tagName
+    throw new SASLError(condition)
   }
   if (element.tagName === "success") {
     return true

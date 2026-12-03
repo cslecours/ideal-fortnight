@@ -1,10 +1,19 @@
 import { createElement as h } from "../xml/createElement"
 import type { XmlNode } from "../xml/xmlElement"
 import { Namespaces } from "./namespaces"
+import type { DefinedConditions, ErrorType } from "./xmpp.errors"
 
 export type IqStanzaAttrs = { id?: string; to?: string; from?: string }
-export function iqStanza(type: "set" | "get", attrs: IqStanzaAttrs, children: XmlNode) {
+export function iqStanza(type: "set" | "get" | "result" | "error", attrs: IqStanzaAttrs, children?: XmlNode) {
   return h("iq", { type, xmlns: Namespaces.CLIENT, ...attrs }, children)
+}
+
+export function iqResultStanza(attrs: IqStanzaAttrs, children?: XmlNode) {
+  return iqStanza("result", attrs, children)
+}
+
+export function iqErrorStanza(attrs: IqStanzaAttrs, errorType: ErrorType, condition: DefinedConditions) {
+  return iqStanza("error", attrs, h("error", { type: errorType }, h(condition, { xmlns: Namespaces.STANZAS })))
 }
 
 export function presenceStanza(attrs?: Record<string, string>, children?: XmlNode) {

@@ -21,7 +21,12 @@ export class Websocket {
     return this._messageSubject.asObservable()
   }
 
+  public get isOpen(): boolean {
+    return this.socket?.readyState === WebSocket.OPEN
+  }
+
   connect(url: string | URL, protocols: string[]) {
+    this._connectionStatusSubject.next(ConnectionStatus.Connecting)
     const socket = new WebSocket(url, protocols)
     socket.onopen = (ev) => this.onOpen(ev)
     socket.onclose = (ev) => this.onClose(ev)

@@ -1,21 +1,20 @@
-import { BehaviorSubject, firstValueFrom, identity, type Observable, Subject, Subscription } from "rxjs"
+import { BehaviorSubject, firstValueFrom, identity, merge, type Observable, Subject, Subscription } from "rxjs"
 import { filter, first, map, tap, timeout } from "rxjs/operators"
 import { Websocket } from "../websocket/websocket"
 import { ConnectionStatus } from "../websocket/websocket.models"
 import { createElement } from "../xml/createElement"
 import { isElement } from "../xml/parseXml"
 import { render } from "../xml/render"
-import { getXmlSerializer } from "../xml/shims"
 import type { XmlElement, XmlNode } from "../xml/xmlElement"
 import { doAuth } from "./auth/auth"
 import type { AuthData } from "./auth/auth.models"
-import { bindStanza, openStanza } from "./auth/XmlAuthMessages"
+import { bindStanza, closeStanza, openStanza } from "./auth/XmlAuthMessages"
 import { Namespaces } from "./namespaces"
-import { type IqStanzaAttrs, iqStanza, presenceStanza } from "./stanza"
+import { type IqStanzaAttrs, iqErrorStanza, iqResultStanza, iqStanza, presenceStanza } from "./stanza"
 import { featureDetection, hasFeature, isStreamFeatures } from "./stream/featureDetection"
-import type { XMPPPluginAPI } from "./XMPP.api"
+import type { IqHandler, IqHandlerCriteria, XMPPPluginAPI } from "./XMPP.api"
 import { xmlStream } from "./xmlStream"
-import { BindError, detectErrors } from "./xmpp.errors"
+import { BindError, detectErrors, parseStreamError, StanzaError, type StreamError } from "./xmpp.errors"
 
 export enum XMPPConnectionState {
   None = "none",
@@ -25,6 +24,55 @@ export enum XMPPConnectionState {
   Connected = "connected",
   Disconnecting = "disconnecting",
   Disconnected = "disconnected",
+}
+
+export interface ReconnectOptions {
+  initialDelayMs?: number
+  maxDelayMs?: number
+  maxAttempts?: number
+}
+
+export interface ConnectOptions {
+  url: string | URL
+  auth: AuthData
+  reconnect?: boolean | ReconnectOptions
+}
+
+const DEFAULT_IQ_TIMEOUT_MS = 30_000
+
+/**
+ * RFC 6120 §3.3 randomized truncated binary exponential backoff.
+ */
+export function computeBackoffDelay(attempt: number, initialDelayMs = 1_000, maxDelayMs = 60_000, rng: () => number = Math.random): number {
+  const cap = Math.min(maxDelayMs, initialDelayMs * 2 ** Math.max(0, attempt))
+  return Math.floor(rng() * cap)
+}
+
+export interface ReconnectOptions {
+  initialDelayMs?: number
+  maxDelayMs?: number
+  maxAttempts?: number
+}
+
+export interface ConnectOptions {
+  url: string | URL
+  auth: AuthData
+  reconnect?: boolean | ReconnectOptions
+}
+
+const DEFAULT_IQ_TIMEOUT_MS = 30_000
+
+/**
+ * RFC 6120 §3.3 randomized truncated binary exponential backoff.
+ */
+export function computeBackoffDelay(
+  attempt: number,
+  initialDelayMs = 1_000,
+  maxDelayMs = 60_000,
+  rng: () => number = Math.random
+): number {
+  const cap = Math.min(maxDelayMs, initialDelayMs * 2 ** Math.max(0, attempt))
+  return Math.floor(rng() * cap)
 }
 
 export class XMPPConnection implements XMPPPluginAPI {
@@ -39,43 +87,168 @@ export class XMPPConnection implements XMPPPluginAPI {
   private element$: Observable<Element>
   private subscription = new Subscription()
   private outgoingMessage$ = new Subject<XmlElement>()
+  private streamError$ = new Subject<StreamError>()
+  private iqHandlers: Array<{ criteria: IqHandlerCriteria; handler: IqHandler }> = []
 
-  constructor() {
-    this.websocket = new Websocket()
+  private manualDisconnect = false
+  private lastConnectOptions?: ConnectOptions
+  private reconnectAttempt = 0
+  private reconnectTimer?: ReturnType<typeof setTimeout>
+
+  constructor(websocket: Websocket = new Websocket()) {
+    this.websocket = websocket
     this.element$ = xmlStream(this.websocket.message$)
-    this.websocket.connectionStatus$.subscribe((s) => {
-      if (s === ConnectionStatus.Closed) {
-        this.status$.next(XMPPConnectionState.Disconnected)
+
+    this.subscription.add(
+      this.websocket.connectionStatus$.subscribe((s) => {
+        if (s === ConnectionStatus.Failed) {
+          this.status$.next(XMPPConnectionState.ConnectionFailed)
+          this.scheduleReconnectIfEnabled()
+        } else if (s === ConnectionStatus.Closed) {
+          if (this.status$.value !== XMPPConnectionState.None && this.status$.value !== XMPPConnectionState.ConnectionFailed) {
+            this.status$.next(XMPPConnectionState.Disconnected)
+            this.scheduleReconnectIfEnabled()
+          }
+        }
+      })
+    )
+
+    // RFC 6120 §4.9: handle <stream:error>
+    this.subscription.add(
+      this.element$
+        .pipe(filter((el) => el.tagName === "stream:error" || (el.tagName === "error" && el.getAttribute("xmlns") === Namespaces.STREAM)))
+        .subscribe((el) => {
+          const streamError = parseStreamError(el)
+          this.streamError$.next(streamError)
+          this.websocket.close()
+        })
+    )
+
+    // RFC 7395 §3.6: handle inbound <close xmlns="urn:ietf:params:xml:ns:xmpp-framing"/>
+    this.on({ tagName: "close", xmlns: Namespaces.FRAMING }, () => {
+      if (this.status$.value !== XMPPConnectionState.Disconnecting && this.status$.value !== XMPPConnectionState.Disconnected) {
+        this.status$.next(XMPPConnectionState.Disconnecting)
       }
-      if (s === ConnectionStatus.Failed) {
-        this.status$.next(XMPPConnectionState.Disconnected)
-      }
+      this.websocket.close()
     })
 
-    this.on({ tagName: "iq", xmlns: Namespaces.CLIENT }, (e) => {
-      if (e.getAttribute("type") !== "get") {
-        return
-      }
+    // RFC 6120 §8.2.3: route inbound IQ get/set stanzas and send a mandatory result or error reply
+    this.subscription.add(
+      this.element$
+        .pipe(
+          filter((el) => {
+            if (el.tagName !== "iq") return false
+            const type = el.getAttribute("type")
+            return type === "get" || type === "set"
+          })
+        )
+        .subscribe((iq) => {
+          void this.handleInboundIq(iq)
+        })
+    )
+  }
 
-      const query = e.firstChild
-      if (!isElement(query)) {
-        return
-      }
-      const isDiscoNode = query.getAttribute("xmlns") === Namespaces.DISCO_INFO
-      if (isDiscoNode) {
-        console.warn("    " + getXmlSerializer().serializeToString(query))
-      }
+  private async handleInboundIq(iq: Element) {
+    const id = iq.getAttribute("id") ?? undefined
+    const to = iq.getAttribute("from") ?? undefined
+    const iqType = iq.getAttribute("type") as "get" | "set"
+    const child = Array.from(iq.childNodes).find(isElement)
+
+    if (!child) {
+      this.safeSend(iqErrorStanza({ id, to, from: this.jid }, "modify", "bad-request"))
+      return
+    }
+
+    const childXmlns = child.getAttribute("xmlns")
+    const entry = this.iqHandlers.find(({ criteria }) => {
+      const typeMatch = !criteria.type || criteria.type === iqType
+      const tagMatch = !criteria.childTagName || criteria.childTagName === child.tagName
+      const xmlnsMatch = criteria.xmlns === childXmlns
+      return typeMatch && tagMatch && xmlnsMatch
     })
+
+    if (!entry) {
+      this.safeSend(iqErrorStanza({ id, to, from: this.jid }, "cancel", "service-unavailable"))
+      return
+    }
+
+    try {
+      const replyChild = await entry.handler(iq, child)
+      this.safeSend(iqResultStanza({ id, to, from: this.jid }, replyChild ?? undefined))
+    } catch (error) {
+      if (error instanceof StanzaError) {
+        this.safeSend(iqErrorStanza({ id, to, from: this.jid }, error.errorType, error.definedCondition))
+      } else {
+        this.safeSend(iqErrorStanza({ id, to, from: this.jid }, "wait", "internal-server-error"))
+      }
+    }
+  }
+
+  private safeSend(element: XmlElement) {
+    if (this.websocket.isOpen) {
+      this.internalSend(element)
+    }
+  }
+
+  private clearReconnectTimer() {
+    if (this.reconnectTimer !== undefined) {
+      clearTimeout(this.reconnectTimer)
+      this.reconnectTimer = undefined
+    }
+  }
+
+  private scheduleReconnectIfEnabled() {
+    if (this.manualDisconnect || !this.lastConnectOptions?.reconnect || this.reconnectTimer !== undefined) {
+      return
+    }
+    const opts = this.lastConnectOptions.reconnect === true ? {} : this.lastConnectOptions.reconnect
+    const maxAttempts = opts.maxAttempts ?? Number.POSITIVE_INFINITY
+    if (this.reconnectAttempt >= maxAttempts) {
+      return
+    }
+
+    const delay = computeBackoffDelay(this.reconnectAttempt, opts.initialDelayMs, opts.maxDelayMs)
+    this.reconnectAttempt++
+    const connectOpts = this.lastConnectOptions
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = undefined
+      if (!this.manualDisconnect) {
+        this.connect(connectOpts).catch(() => {
+          // Next retry will be scheduled by connectionStatus$ handler
+        })
+      }
+    }, delay)
+  }
+
+  public registerIqHandler(criteria: IqHandlerCriteria, handler: IqHandler): () => void {
+    const entry = { criteria, handler }
+    this.iqHandlers.push(entry)
+    return () => {
+      const idx = this.iqHandlers.indexOf(entry)
+      if (idx !== -1) {
+        this.iqHandlers.splice(idx, 1)
+      }
+    }
+  }
+
+  public onStreamError(callback: (error: StreamError) => void): () => void {
+    const subscription = this.streamError$.subscribe(callback)
+    this.subscription.add(subscription)
+    return () => subscription.unsubscribe()
   }
 
   public async sendAsync<T>(stanza: XmlElement, mapper: (str: Element) => T | null, msTimeout?: number | undefined) {
-    const resultPromise = firstValueFrom(
-      this.element$.pipe(
-        map(mapper),
-        filter(<T>(x: T | null): x is NonNullable<T> => x != null && x != undefined),
-        msTimeout ? timeout(msTimeout) : identity
-      )
+    const response$ = this.element$.pipe(
+      map(mapper),
+      filter(<V>(x: V | null): x is NonNullable<V> => x != null && x !== undefined)
     )
+    const error$ = this.streamError$.pipe(
+      map((err) => {
+        throw err
+      })
+    )
+
+    const resultPromise = firstValueFrom(merge(response$, error$).pipe(msTimeout ? timeout(msTimeout) : identity))
 
     this.internalSend(stanza)
     return await resultPromise
@@ -122,7 +295,6 @@ export class XMPPConnection implements XMPPPluginAPI {
     criteria: { tagName: string; xmlns?: string } | { tagName: string; xmlns?: string }[],
     callback: (e: XmlElement) => void
   ): () => void {
-    console
     const criteriaArray = Array.isArray(criteria) ? criteria : [criteria]
 
     const subscription = this.outgoingMessage$
@@ -154,11 +326,19 @@ export class XMPPConnection implements XMPPPluginAPI {
     return () => subscription.unsubscribe()
   }
 
-  public async sendIq(type: "set" | "get", attrs: Omit<IqStanzaAttrs, "id">, stanza: XmlElement) {
+  public async sendIq(type: "set" | "get", attrs: Omit<IqStanzaAttrs, "id">, stanza: XmlElement, msTimeout = DEFAULT_IQ_TIMEOUT_MS) {
     const uniqueId = `${stanza.tagName}_${crypto.randomUUID()}`
-    return await this.sendAsync(iqStanza(type, { ...attrs, id: uniqueId, from: this.jid }, stanza), (result) => {
-      return result.tagName === "iq" && result.getAttribute("id") === uniqueId ? result : null
-    })
+    return await this.sendAsync(
+      iqStanza(type, { ...attrs, id: uniqueId, from: this.jid }, stanza),
+      (result) => {
+        if (result.tagName !== "iq" || result.getAttribute("id") !== uniqueId) {
+          return null
+        }
+        const iqType = result.getAttribute("type")
+        return iqType === "result" || iqType === "error" ? result : null
+      },
+      msTimeout
+    )
   }
 
   private async doBind(auth: AuthData) {
@@ -185,32 +365,53 @@ export class XMPPConnection implements XMPPPluginAPI {
     this.context.features = await this.sendAsync(openStanza(auth.domain), (el) => (isStreamFeatures(el) ? featureDetection(el) : null))
   }
 
-  async connect({ url, auth }: { url: string | URL; auth: AuthData }): Promise<void> {
+  async connect(options: ConnectOptions): Promise<void> {
+    const { url, auth } = options
+    this.clearReconnectTimer()
+    this.manualDisconnect = false
+    this.lastConnectOptions = options
     this.status$.next(XMPPConnectionState.Connecting)
 
     this.context = { domain: auth.domain }
-    this.websocket.connect(url, ["xmpp"])
-    await firstValueFrom(this.websocket.connectionStatus$.pipe(first((x) => x === ConnectionStatus.Open)))
+    try {
+      this.websocket.connect(url, ["xmpp"])
+      const socketStatus = await firstValueFrom(this.websocket.connectionStatus$.pipe(first((x) => x !== ConnectionStatus.Connecting)))
+      if (socketStatus !== ConnectionStatus.Open) {
+        throw new Error(`WebSocket connection failed with status: ${socketStatus}`)
+      }
 
-    this.status$.next(XMPPConnectionState.Authenticating)
+      this.status$.next(XMPPConnectionState.Authenticating)
 
-    await this.requestFeatures(auth)
-    const mechanisms = hasFeature(this.context.features, "mechanisms", Namespaces.SASL) ?? []
-    await doAuth(this, mechanisms, auth)
-    await this.requestFeatures(auth)
+      await this.requestFeatures(auth)
+      const mechanisms = hasFeature(this.context.features, "mechanisms", Namespaces.SASL) ?? []
+      await doAuth(this, mechanisms, auth)
+      await this.requestFeatures(auth)
 
-    const [jid] = await Promise.all([this.doBind(auth)])
-    if (jid) this.jid = jid
+      const jid = await this.doBind(auth)
+      if (jid) this.jid = jid
 
-    this.status$.next(XMPPConnectionState.Connected)
+      this.reconnectAttempt = 0
+      this.status$.next(XMPPConnectionState.Connected)
+    } catch (error) {
+      this.status$.next(XMPPConnectionState.ConnectionFailed)
+      this.websocket.close()
+      throw error
+    }
   }
 
   async disconnect() {
+    this.manualDisconnect = true
+    this.clearReconnectTimer()
     this.status$.next(XMPPConnectionState.Disconnecting)
+    if (this.websocket.isOpen) {
+      this.internalSend(closeStanza())
+    }
     this.websocket.close()
   }
 
   async unsubscribe() {
+    this.manualDisconnect = true
+    this.clearReconnectTimer()
     this.subscription.unsubscribe()
   }
 

@@ -31,9 +31,26 @@ export { MessageArchiveManagementPlugin, type QueryOptions, type QueryResult, ty
 export { resumeStream, SM_NAMESPACE, type StreamManagementContext, withStreamManagement } from "./xmpp/plugins/StreamManagement"
 export { VCardTempPlugin } from "./xmpp/plugins/VCardPlugin"
 export { Roster, type RosterItem } from "./xmpp/roster/RosterPlugin"
-export { capabilitiesStanzaPart, type IqStanzaAttrs, iqStanza, presenceStanza, queryStanzaPart } from "./xmpp/stanza"
+export {
+  capabilitiesStanzaPart,
+  type IqStanzaAttrs,
+  iqErrorStanza,
+  iqResultStanza,
+  iqStanza,
+  presenceStanza,
+  queryStanzaPart,
+} from "./xmpp/stanza"
 export { featureDetection, hasFeature, isStreamFeatures } from "./xmpp/stream/featureDetection"
-export type { XMPPPluginAPI } from "./xmpp/XMPP.api"
-export { XMPPConnection, XMPPConnectionState } from "./xmpp/XMPPConnection"
+export type { IqHandler, IqHandlerCriteria, XMPPPluginAPI } from "./xmpp/XMPP.api"
+export { type ConnectOptions, computeBackoffDelay, type ReconnectOptions, XMPPConnection, XMPPConnectionState } from "./xmpp/XMPPConnection"
 export { xmlStream } from "./xmpp/xmlStream"
-export { BindError, type DefinedConditions, detectErrors, type ErrorType, SASLError, StanzaError } from "./xmpp/xmpp.errors"
+export {
+  BindError,
+  type DefinedConditions,
+  detectErrors,
+  type ErrorType,
+  parseStreamError,
+  SASLError,
+  StanzaError,
+  StreamError,
+} from "./xmpp/xmpp.errors"

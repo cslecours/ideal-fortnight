@@ -1,10 +1,10 @@
 import { createElement } from "../../xml/createElement"
 import { fromElement } from "../../xml/fromElement"
 import { isElement } from "../../xml/parseXml"
-import { detectErrors } from "../xmpp.errors"
 import { Namespaces } from "./../namespaces"
 import { queryStanzaPart } from "./../stanza"
 import type { XMPPPluginAPI } from "./../XMPP.api"
+import { detectErrors } from "../xmpp.errors"
 import { rosterSet } from "./rosterStanzas"
 
 export interface RosterItem {
@@ -63,27 +63,15 @@ export class Roster {
   }
 
   onRosterPush(callback: (item: RosterItem, roster: RosterItem[]) => void) {
-    const subscription = this.xmpp.on({ tagName: "iq" }, (element) => {
-      const query = isElement(element.firstChild) && element.firstChild.tagName === "query" && element.firstChild
-      if (!query) {
-        return
-      }
-      if (query.getAttribute("xmlns") === Namespaces.ROSTER && isElement(query.firstChild)) {
+    return this.xmpp.registerIqHandler({ type: "set", childTagName: "query", xmlns: Namespaces.ROSTER }, (_iq, query) => {
+      if (isElement(query.firstChild)) {
         const { subscription, jid, name } = fromElement<RosterItem>(query.firstChild)
         const rosterItem = { subscription, jid, name }
         if (["none", "to", "from", "both", "remove"].includes(subscription)) {
           this.state = rosterReducer(this.state, rosterItem)
           callback(rosterItem, this.state.slice())
-          /**
-           * As mandated by the semantics of the IQ stanza as defined in
-           * [XMPP-CORE], each resource that receives a roster push from the
-           * server is supposed to reply with an IQ stanza of type "result" or
-           * "error" (however, it is known that many existing clients do not reply
-           * to roster pushes).
-           */
         }
       }
     })
-    return subscription
   }
 }

@@ -6,6 +6,10 @@ export function openStanza(to: string) {
   return h("open", { xmlns: Namespaces.FRAMING, to, version: "1.0", "xml:lang": "en" })
 }
 
+export function closeStanza() {
+  return h("close", { xmlns: Namespaces.FRAMING })
+}
+
 export function authStanza(mechanism: string, children: XmlNode) {
   return h("auth", { xmlns: Namespaces.SASL, mechanism }, children)
 }

@@ -1,0 +1,161 @@
+import { createElement } from "../../xml/createElement"
+import type { XmlElement } from "../../xml/xmlElement"
+import type { DiscoPlugin } from "../disco/discoPlugin"
+import { Namespaces } from "../namespaces"
+import { type XMPPConnection, XMPPConnectionState } from "../XMPPConnection"
+import { detectErrors, StanzaError } from "../xmpp.errors"
+
+// XEP-0199: XMPP Ping — https://xmpp.org/extensions/xep-0199.html
+
+export interface PingPluginOptions {
+  /** Optional DiscoPlugin to advertise urn:xmpp:ping support. */
+  disco?: DiscoPlugin
+  /** Periodic keepalive interval in ms (disabled when omitted or <= 0). */
+  intervalMs?: number
+  /** Timeout per ping IQ in ms (default: 10_000). */
+  timeoutMs?: number
+  /** Consecutive missed/timed-out keepalive pings before aborting the connection (default: 2). */
+  maxMissedPings?: number
+  /** Automatically start keepalive on Connected and stop on Disconnected when intervalMs > 0 (default: true). */
+  autoStart?: boolean
+  /** Invoked whenever a keepalive ping succeeds with its round-trip time in ms. */
+  onPing?: (rttMs: number) => void
+  /** Invoked when a keepalive ping fails/times out. */
+  onTimeout?: (missedCount: number, error: unknown) => void
+  /** Optional clock source for deterministic testing (default: () => Date.now()). */
+  now?: () => number
+}
+
+const DEFAULT_PING_TIMEOUT_MS = 10_000
+const DEFAULT_MAX_MISSED_PINGS = 2
+
+export function pingElement(): XmlElement {
+  return createElement("ping", { xmlns: Namespaces.PING })
+}
+
+export class PingPlugin {
+  private cleanups: Array<() => void> = []
+  private timer?: ReturnType<typeof setInterval>
+  private missedPings = 0
+  private keepaliveInFlight = false
+  private readonly intervalMs?: number
+  private readonly timeoutMs: number
+  private readonly maxMissedPings: number
+  private readonly now: () => number
+  private readonly onPingCallback?: (rttMs: number) => void
+  private readonly onTimeoutCallback?: (missedCount: number, error: unknown) => void
+
+  constructor(
+    private connection: XMPPConnection,
+    options: PingPluginOptions = {}
+  ) {
+    this.intervalMs = options.intervalMs
+    this.timeoutMs = options.timeoutMs ?? DEFAULT_PING_TIMEOUT_MS
+    this.maxMissedPings = Math.max(1, options.maxMissedPings ?? DEFAULT_MAX_MISSED_PINGS)
+    this.now = options.now ?? (() => Date.now())
+    this.onPingCallback = options.onPing
+    this.onTimeoutCallback = options.onTimeout
+
+    if (options.disco) {
+      void options.disco.addFeature(Namespaces.PING)
+    }
+
+    // XEP-0199 §4.1: respond to incoming <ping xmlns="urn:xmpp:ping"/> IQ get with empty <iq type="result"/>
+    this.cleanups.push(this.connection.registerIqHandler({ type: "get", childTagName: "ping", xmlns: Namespaces.PING }, () => undefined))
+
+    if (this.intervalMs && this.intervalMs > 0 && options.autoStart !== false) {
+      this.cleanups.push(
+        this.connection.onConnectionStatusChange((status) => {
+          if (status === XMPPConnectionState.Connected) {
+            this.startKeepalive()
+          } else if (
+            status === XMPPConnectionState.Disconnected ||
+            status === XMPPConnectionState.Disconnecting ||
+            status === XMPPConnectionState.ConnectionFailed
+          ) {
+            this.stopKeepalive()
+          }
+        })
+      )
+    }
+  }
+
+  /**
+   * Send a XEP-0199 ping IQ to `to` (or to the user's own server when omitted) and resolve with the RTT in ms.
+   */
+  async ping(to?: string, timeoutMs = this.timeoutMs): Promise<number> {
+    const startedAt = this.now()
+    const attrs = to ? { to } : {}
+    const response = await this.connection.sendIq("get", attrs, pingElement(), timeoutMs)
+    detectErrors(response)
+    return Math.max(0, this.now() - startedAt)
+  }
+
+  /**
+   * Start periodic keepalive pings to the server.
+   */
+  startKeepalive(intervalMs = this.intervalMs): void {
+    if (!intervalMs || intervalMs <= 0) {
+      return
+    }
+    this.stopKeepalive()
+    this.missedPings = 0
+    this.timer = setInterval(() => {
+      void this.runKeepaliveTick()
+    }, intervalMs)
+  }
+
+  /**
+   * Stop periodic keepalive pings.
+   */
+  stopKeepalive(): void {
+    if (this.timer !== undefined) {
+      clearInterval(this.timer)
+      this.timer = undefined
+    }
+    this.missedPings = 0
+    this.keepaliveInFlight = false
+  }
+
+  get isKeepaliveRunning(): boolean {
+    return this.timer !== undefined
+  }
+
+  private async runKeepaliveTick(): Promise<void> {
+    if (this.keepaliveInFlight) {
+      return
+    }
+    this.keepaliveInFlight = true
+    try {
+      const target = this.connection.context.domain
+      const rtt = await this.ping(target, this.timeoutMs)
+      this.missedPings = 0
+      this.onPingCallback?.(rtt)
+    } catch (error) {
+      // XEP-0199 §4.3.1: receiving service-unavailable or feature-not-implemented still proves the server is reachable
+      if (
+        error instanceof StanzaError &&
+        (error.definedCondition === "service-unavailable" || error.definedCondition === "feature-not-implemented")
+      ) {
+        this.missedPings = 0
+        return
+      }
+      this.missedPings++
+      this.onTimeoutCallback?.(this.missedPings, error)
+      if (this.missedPings >= this.maxMissedPings) {
+        this.stopKeepalive()
+        this.connection.abort()
+      }
+    } finally {
+      this.keepaliveInFlight = false
+    }
+  }
+
+  dispose(): void {
+    this.stopKeepalive()
+    for (const cleanup of this.cleanups) {
+      cleanup()
+    }
+    this.cleanups = []
+  }
+}

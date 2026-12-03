@@ -410,6 +410,11 @@ export class XMPPConnection implements XMPPPluginAPI {
     this.websocket.close()
   }
 
+  /** Close the underlying transport without disabling automatic reconnection (e.g. after keepalive timeout). */
+  public abort() {
+    this.websocket.close()
+  }
+
   async unsubscribe() {
     this.manualDisconnect = true
     this.clearReconnectTimer()

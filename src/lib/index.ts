@@ -76,6 +76,7 @@ export {
   type QueryOptions,
   type QueryResult,
 } from "./xmpp/plugins/MessageArchive"
+export { PingPlugin, type PingPluginOptions, pingElement } from "./xmpp/plugins/PingPlugin"
 export {
   resumeStream,
   SM_NAMESPACE,

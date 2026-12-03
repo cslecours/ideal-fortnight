@@ -14,8 +14,8 @@ export function authResponseStanza(response: string) {
   return h("response", { xmlns: Namespaces.SASL }, response)
 }
 
-export function bindStanza(ressource: string) {
-  return h("bind", { xmlns: Namespaces.BIND }, h("ressource", {}, ressource))
+export function bindStanza(resource?: string) {
+  return h("bind", { xmlns: Namespaces.BIND }, resource ? h("resource", {}, resource) : undefined)
 }
 
 export function sessionStanza() {

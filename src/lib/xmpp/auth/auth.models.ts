@@ -3,5 +3,5 @@ export interface AuthData {
   authzid?: string
   authcid: string
   pass: string
-  resource: string
+  resource?: string
 }

@@ -3,7 +3,9 @@
 import { css, html, LitElement, nothing, type PropertyValues, unsafeCSS } from "lit"
 import { customElement, state } from "lit/decorators.js"
 import {
-  buildDelay,
+  type ArchivedMessage,
+  type CarbonMessage,
+  CarbonsPlugin,
   createElement,
   DiscoPlugin,
   getBareJidFromJid,
@@ -17,7 +19,6 @@ import {
   Roster,
   type RosterItem,
   StreamManagementPlugin,
-  withCarbons,
   XMPPConnection,
 } from "../../lib/index"
 import styles from "./AppComponent.styles.css?inline"
@@ -27,20 +28,29 @@ import "./Roster/RosterList"
 import "./ChatMessage"
 import "./DiscoServerSection"
 
+interface ChatEntry {
+  id: string
+  stamp: Date | undefined
+  from: string | undefined
+  to: string | undefined
+  body: string | undefined
+}
+
 @customElement("app-component")
 export class AppComponent extends LitElement {
   static styles = unsafeCSS(styles)
 
-  connection = withCarbons(new XMPPConnection())
+  connection = new XMPPConnection()
   authData?: { url: string; user: string; password: string }
 
   @state() status = ""
   @state() jid = ""
   @state() roster: RosterItem[] = []
-  @state() messages: any[] = []
+  @state() messages: ChatEntry[] = []
   @state() presence = ""
   @state() activeView: "chat" | "disco" = "chat"
   @state() lastError = ""
+  @state() carbonsEnabled = false
   @state() smSummary = { enabled: false, id: undefined as string | undefined, incoming: 0, outgoing: 0, unacked: 0, resumedCount: 0 }
   presenceData = new Map<string, [string, string]>()
 
@@ -56,6 +66,10 @@ export class AppComponent extends LitElement {
   })
   rosterPlugin = new Roster(this.connection)
   discoPlugin = new DiscoPlugin(this.connection)
+  carbonsPlugin = new CarbonsPlugin(this.connection, {
+    disco: this.discoPlugin,
+    onCarbon: (carbon) => this.handleCarbonMessage(carbon),
+  })
   mamPlugin = new MessageArchiveManagementPlugin(this.connection)
 
   result?: QueryResult
@@ -74,27 +88,45 @@ export class AppComponent extends LitElement {
     this.connection.onOutgoingMessage({ tagName: "message" }, (el) => {
       if (this.jid === el.attrs?.to) {
         const parsedElement = parseXml(render(el))
-        parsedElement.appendChild(parseXml(render(buildDelay(new Date()))))
-        this.messages = [...this.messages, parsedElement]
+        const body = parsedElement.getElementsByTagName("body").item(0)?.textContent ?? undefined
+        if (body) {
+          this.messages = [
+            ...this.messages,
+            {
+              id: parsedElement.getAttribute("id") ?? "",
+              stamp: new Date(),
+              from: parsedElement.getAttribute("from") ?? this.connection.jid,
+              to: parsedElement.getAttribute("to") ?? this.jid,
+              body,
+            },
+          ]
+        }
       }
     })
 
     this.connection.on({ tagName: "message" }, (el) => {
-      const isChatMarker = el.querySelector("received")
-      if (isChatMarker) {
-        console.warn("CHAT MARKER", isChatMarker)
-        return
-      }
-
+      // Forwarded messages are handled by CarbonsPlugin and MessageArchiveManagementPlugin
       if (parseForwarded(el)) {
         return
       }
 
-      if (!parseDelay(el)) {
-        el.appendChild(parseXml(render(buildDelay(new Date()))))
+      const body = el.getElementsByTagName("body").item(0)?.textContent ?? undefined
+      if (!body) {
+        return
       }
-      if (this.jid === getBareJidFromJid(el.getAttribute("from") ?? "")) {
-        this.messages = [...this.messages, el]
+
+      const from = el.getAttribute("from") ?? undefined
+      if (from && this.jid === getBareJidFromJid(from)) {
+        this.messages = [
+          ...this.messages,
+          {
+            id: el.getAttribute("id") ?? "",
+            stamp: parseDelay(el)?.stamp ?? new Date(),
+            from,
+            to: el.getAttribute("to") ?? undefined,
+            body,
+          },
+        ]
       }
     })
 
@@ -188,10 +220,44 @@ export class AppComponent extends LitElement {
   }
 
   disconnectedCallback(): void {
+    this.carbonsPlugin.dispose()
     this.streamManagementPlugin.dispose()
     this.discoPlugin.dispose()
     this.connection.unsubscribe()
     this.listObserver?.disconnect()
+  }
+
+  private handleCarbonMessage(carbon: CarbonMessage) {
+    if (!carbon.body) {
+      return
+    }
+    const peerJid = carbon.direction === "sent" ? getBareJidFromJid(carbon.to ?? "") : getBareJidFromJid(carbon.from ?? "")
+    if (peerJid !== this.jid) {
+      return
+    }
+    this.messages = [
+      ...this.messages,
+      {
+        id: carbon.id ?? "",
+        stamp: carbon.delay?.stamp ?? new Date(),
+        from: carbon.from,
+        to: carbon.to,
+        body: carbon.body,
+      },
+    ]
+  }
+
+  private async toggleCarbons() {
+    try {
+      if (this.carbonsPlugin.enabled) {
+        await this.carbonsPlugin.disable()
+      } else {
+        await this.carbonsPlugin.enable()
+      }
+      this.carbonsEnabled = this.carbonsPlugin.enabled
+    } catch (err) {
+      this.lastError = err instanceof Error ? err.message : String(err)
+    }
   }
 
   private syncSmSummary() {
@@ -252,6 +318,7 @@ export class AppComponent extends LitElement {
       <button @click="${() => this.sendPresence((prompt('Presence = "chat" | "away" | "dnd" | "xa"', "chat") as Parameters<typeof this.sendPresence>[0]) ?? "chat", prompt("Status") ?? "")}">Set Status</button>
       <hr/>
       <button ?disabled=${!this.smSummary.enabled} @click=${() => this.streamManagementPlugin.requestAck()}>🔄 Request SM Ack (&lt;r/&gt;)</button>
+      <button @click=${() => void this.toggleCarbons()}>${this.carbonsPlugin.enabled ? "📋 Disable Carbons" : "📋 Enable Carbons"}</button>
       <hr/>
       `
           : nothing
@@ -316,30 +383,16 @@ export class AppComponent extends LitElement {
             const previousPageParams = this.result?.previousPageParams() ?? false
             if (typeof previousPageParams === "object") {
               this.mamPlugin.query(previousPageParams).then((result) => {
-                this.messages = [...result.results.map((c) => c), ...this.messages]
-
+                const older = result.messages.filter((m) => !!m.body).map((m) => this.mapArchivedMessage(m))
+                this.messages = [...older, ...this.messages]
                 this.result = result
               })
             }
           }}>Load more</button></div>`
         }
-        ${this.messages.map((c, index) => {
-          const message = this.mapMessage(c)
-          return this.renderMessage(
-            message,
-            index === 0
-              ? undefined
-              : new Date(
-                  this.messages
-                    .at(index - 1)
-                    ?.querySelector("delay")
-                    ?.getAttribute("stamp")
-                ),
-            this.messages
-              .at(index - 1)
-              ?.querySelector("message")
-              ?.getAttribute("from") ?? undefined
-          )
+        ${this.messages.map((message, index) => {
+          const previous = index === 0 ? undefined : this.messages.at(index - 1)
+          return this.renderMessage(message, previous?.stamp, previous?.from)
         })}
       </div>
       <form class="form" @submit="${(e: SubmitEvent) => {
@@ -434,28 +487,22 @@ export class AppComponent extends LitElement {
     }
   }
 
-  mapMessage(c: Element) {
-    const forwarded = parseForwarded(c)
-    const messageElement = forwarded?.stanza ?? c
-    const delay = forwarded?.delay ?? parseDelay(messageElement) ?? parseDelay(c)
-    const bodyEl = messageElement.getElementsByTagName("body").item(0)
-    const message = {
-      id: messageElement.getAttribute("id") ?? "",
-      stamp: delay?.stamp,
-      from: messageElement.getAttribute("from") ?? undefined,
-      to: messageElement.getAttribute("to") ?? undefined,
-      body: bodyEl?.textContent ?? messageElement.textContent ?? undefined,
+  private mapArchivedMessage(m: ArchivedMessage): ChatEntry {
+    return {
+      id: m.id ?? m.archiveId,
+      stamp: m.delay?.stamp,
+      from: m.from,
+      to: m.to,
+      body: m.body,
     }
-
-    return message
   }
 
   updateJid(jid: string) {
     this.result = undefined
     this.jid = jid
     this.messages = []
-    this.mamPlugin.query({ jid: jid, max: 20, queryid: crypto.randomUUID() }).then((result) => {
-      this.messages = result.results.filter((c) => !c.querySelector("received") && !c.querySelector("displayed")).map((c) => c)
+    this.mamPlugin.query({ with: jid, max: 20 }).then((result) => {
+      this.messages = result.messages.filter((m) => !!m.body).map((m) => this.mapArchivedMessage(m))
       this.result = result
     })
   }

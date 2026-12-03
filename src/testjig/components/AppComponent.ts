@@ -1414,6 +1414,12 @@ export class AppComponent extends LitElement {
       .sort((a, b) => Number(b.joined) - Number(a.joined) || a.name.localeCompare(b.name))
   }
 
+  private presenceDotClass(show?: string): string {
+    if (!show || show === "chat" || show === "available") return "online"
+    if (show === "away" || show === "xa" || show === "dnd") return show
+    return "offline"
+  }
+
   private renderSidebarHeader() {
     const ownAvatar = this.ownBareJid ? (this.avatarUrls.get(this.ownBareJid) ?? "") : ""
     const displayUser = this.authData?.user || "Not configured"
@@ -1487,6 +1493,35 @@ export class AppComponent extends LitElement {
                   </form>
 
                   <div class="menu-divider"></div>
+                  ${(() => {
+                    const ownResources = this.ownBareJid ? this.presencePlugin.getResources(this.ownBareJid) : []
+                    if (ownResources.length === 0) return nothing
+                    return html`
+                      <div class="menu-section-label">Your Active Resources (${ownResources.length})</div>
+                      <div class="resource-list" style="max-height: 140px;">
+                        ${ownResources.map(
+                          (res) => html`
+                            <div class="resource-row">
+                              <div class="resource-main">
+                                <span class="dot ${this.presenceDotClass(res.show)}" style="margin-top: 4px;"></span>
+                                <div class="resource-details">
+                                  <span class="resource-name" title=${res.from}>
+                                    ${res.resource ?? "(no resource)"}${res.from === this.connection.jid ? " (this)" : ""}
+                                  </span>
+                                  <span class="resource-meta">
+                                    ${res.show ?? "available"}${res.status ? ` — ${res.status}` : ""}${
+                                      res.priority !== undefined ? ` · prio ${res.priority}` : ""
+                                    }
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                          `
+                        )}
+                      </div>
+                      <div class="menu-divider"></div>
+                    `
+                  })()}
                   <div class="menu-section-label">Profile & Session</div>
                   <button @click=${() => this.avatarFileInput?.click()}>🖼 Upload Avatar (XEP-0084)</button>
                   <button @click=${() => void this.toggleCarbons()}>
@@ -1719,9 +1754,50 @@ export class AppComponent extends LitElement {
               <span>${contact?.name || target.jid}</span>
               ${isBlocked ? html`<span class="tag-pill" style="background: var(--danger-soft); color: var(--danger);">Blocked</span>` : nothing}
             </div>
-            <div class="conv-subtitle ${chatState === "composing" ? "typing" : ""}">
-              ${chatState === "composing" ? "typing…" : chatState === "paused" ? "paused typing" : presenceStr}
-            </div>
+            ${
+              chatState === "composing" || chatState === "paused"
+                ? html`<div class="conv-subtitle typing">${chatState === "composing" ? "typing…" : "paused typing"}</div>`
+                : resources.length > 0
+                  ? html`
+                      <button
+                        class="resources-trigger"
+                        popovertarget="contact-resources-popover"
+                        title="Click to inspect all online resources"
+                      >
+                        ${presenceStr} ▾
+                      </button>
+                      <div popover id="contact-resources-popover">
+                        <div class="menu-section-label" style="margin-top: 0;">
+                          Online Resources for ${target.jid} (${resources.length})
+                        </div>
+                        <div class="resource-list">
+                          ${resources.map((res) => {
+                            const caps = this.discoPlugin.getPeerCapsInfo(res.from)
+                            return html`
+                              <div class="resource-row">
+                                <div class="resource-main">
+                                  <span class="dot ${this.presenceDotClass(res.show)}" style="margin-top: 4px;"></span>
+                                  <div class="resource-details">
+                                    <span class="resource-name" title=${res.from}>${res.resource ?? "(bare)"}</span>
+                                    <span class="resource-meta">
+                                      ${res.show ?? "available"}${res.status ? ` — ${res.status}` : ""}${
+                                        res.priority !== undefined ? ` · prio ${res.priority}` : ""
+                                      }
+                                    </span>
+                                    ${caps ? html`<span class="resource-caps" title=${`${caps.node}#${caps.ver}`}>${caps.node}</span>` : nothing}
+                                  </div>
+                                </div>
+                                <div class="resource-actions">
+                                  <button title="Ping this resource (XEP-0199)" @click=${() => void this.runPing(res.from)}>Ping</button>
+                                </div>
+                              </div>
+                            `
+                          })}
+                        </div>
+                      </div>
+                    `
+                  : html`<div class="conv-subtitle">offline</div>`
+            }
           </div>
           <button
             class=${isBlocked ? "" : "danger"}

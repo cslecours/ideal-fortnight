@@ -2,16 +2,24 @@
 
 import { css, html, LitElement, nothing, type PropertyValues, unsafeCSS } from "lit"
 import { customElement, state } from "lit/decorators.js"
-import { createElement } from "../../lib/xml/createElement"
-import { parseXml } from "../../lib/xml/parseXml"
-import { render } from "../../lib/xml/render"
-import { DiscoPlugin } from "../../lib/xmpp/disco/discoPlugin"
-import { getBareJidFromJid, parseJid } from "../../lib/xmpp/jid"
-import { withCarbons } from "../../lib/xmpp/plugins/Carbon"
-import { MessageArchiveManagementPlugin, type QueryResult } from "../../lib/xmpp/plugins/MessageArchive"
-import { withStreamManagement } from "../../lib/xmpp/plugins/StreamManagement"
-import { Roster, type RosterItem } from "../../lib/xmpp/roster/RosterPlugin"
-import { XMPPConnection } from "../../lib/xmpp/XMPPConnection"
+import {
+  buildDelay,
+  createElement,
+  DiscoPlugin,
+  getBareJidFromJid,
+  MessageArchiveManagementPlugin,
+  parseDelay,
+  parseForwarded,
+  parseJid,
+  parseXml,
+  type QueryResult,
+  render,
+  Roster,
+  type RosterItem,
+  StreamManagementPlugin,
+  withCarbons,
+  XMPPConnection,
+} from "../../lib/index"
 import styles from "./AppComponent.styles.css?inline"
 import "./AppLayout"
 import "./AuthForm"
@@ -23,7 +31,7 @@ import "./DiscoServerSection"
 export class AppComponent extends LitElement {
   static styles = unsafeCSS(styles)
 
-  connection = withCarbons(withStreamManagement(new XMPPConnection()))
+  connection = withCarbons(new XMPPConnection())
   authData?: { url: string; user: string; password: string }
 
   @state() status = ""
@@ -31,8 +39,21 @@ export class AppComponent extends LitElement {
   @state() roster: RosterItem[] = []
   @state() messages: any[] = []
   @state() presence = ""
+  @state() activeView: "chat" | "disco" = "chat"
+  @state() lastError = ""
+  @state() smSummary = { enabled: false, id: undefined as string | undefined, incoming: 0, outgoing: 0, unacked: 0, resumedCount: 0 }
   presenceData = new Map<string, [string, string]>()
 
+  streamManagementPlugin = new StreamManagementPlugin(this.connection, {
+    requestAckThreshold: 5,
+    onResumed: ({ previd, h, replayedCount }) => {
+      console.log(`Stream resumed (${previd}) at h=${h}, replayed ${replayedCount} stanza(s)`)
+      this.smSummary = { ...this.smSummary, resumedCount: this.smSummary.resumedCount + 1 }
+    },
+    onStateChange: () => {
+      this.syncSmSummary()
+    },
+  })
   rosterPlugin = new Roster(this.connection)
   discoPlugin = new DiscoPlugin(this.connection)
   mamPlugin = new MessageArchiveManagementPlugin(this.connection)
@@ -49,17 +70,11 @@ export class AppComponent extends LitElement {
       password: localStorage.getItem("xmpp-password") ?? "",
     }
 
-    // Outgoing message
+    // Outgoing message (avoid mutating the stanza queued by StreamManagement)
     this.connection.onOutgoingMessage({ tagName: "message" }, (el) => {
       if (this.jid === el.attrs?.to) {
-        if (el.children && !Array.isArray(el.children)) {
-          el.children = [el.children]
-        }
-        if (Array.isArray(el.children)) {
-          el.children.push(createElement("delay", { stamp: new Date().toISOString() }))
-        }
-
         const parsedElement = parseXml(render(el))
+        parsedElement.appendChild(parseXml(render(buildDelay(new Date()))))
         this.messages = [...this.messages, parsedElement]
       }
     })
@@ -71,15 +86,20 @@ export class AppComponent extends LitElement {
         return
       }
 
-      const isRealMessage = !el.querySelector("forwarded")
-      if (!isRealMessage) {
+      if (parseForwarded(el)) {
         return
       }
 
-      el.appendChild(parseXml(render(createElement("delay", { stamp: new Date().toISOString() }))))
-      if (this.jid === getBareJidFromJid(el.getAttribute("from")!)) {
+      if (!parseDelay(el)) {
+        el.appendChild(parseXml(render(buildDelay(new Date()))))
+      }
+      if (this.jid === getBareJidFromJid(el.getAttribute("from") ?? "")) {
         this.messages = [...this.messages, el]
       }
+    })
+
+    this.connection.onStreamError((err) => {
+      this.lastError = err.message
     })
 
     this.connection.on({ tagName: "presence", xmlns: "jabber:client" }, (el) => {
@@ -111,10 +131,15 @@ export class AppComponent extends LitElement {
       if (status === "connected") {
         this.rosterPlugin.getRoster().then((list) => {
           this.roster = list
-          this.updateJid(this.roster.find(Boolean)?.jid!)
+          const firstJid = this.roster.find(Boolean)?.jid
+          if (firstJid) {
+            this.updateJid(firstJid)
+          }
         })
         this.presence = "chat"
-        this.connection.sendPresence({ type: "available" })
+        this.discoPlugin.ready.then(() => {
+          this.connection.sendPresence()
+        })
       }
     })
 
@@ -140,25 +165,44 @@ export class AppComponent extends LitElement {
 
   async attemptConnection() {
     if (this.authData?.user && this.authData?.password && this.authData?.url) {
+      this.lastError = ""
       const { local, bare, domain, resource } = parseJid(this.authData.user)
-      await this.connection.connect({
-        url: this.authData.url,
-        auth: {
-          authcid: local ?? "",
-          authzid: bare,
-          domain,
-          resource: (resource ?? "") + crypto.randomUUID().slice(30),
-          pass: this.authData.password.trim(),
-        },
-      })
+      try {
+        await this.connection.connect({
+          url: this.authData.url,
+          reconnect: { initialDelayMs: 1_000, maxDelayMs: 30_000 },
+          auth: {
+            authcid: local ?? "",
+            authzid: bare,
+            domain,
+            resource: (resource ?? "") + crypto.randomUUID().slice(30),
+            pass: this.authData.password.trim(),
+          },
+        })
+      } catch (err) {
+        this.lastError = err instanceof Error ? err.message : String(err)
+      }
     } else {
       this.shadowRoot?.querySelector<HTMLDialogElement>("#settingsDialog")?.showModal()
     }
   }
 
   disconnectedCallback(): void {
+    this.streamManagementPlugin.dispose()
+    this.discoPlugin.dispose()
     this.connection.unsubscribe()
     this.listObserver?.disconnect()
+  }
+
+  private syncSmSummary() {
+    this.smSummary = {
+      ...this.smSummary,
+      enabled: this.streamManagementPlugin.context.enabled,
+      id: this.streamManagementPlugin.context.id,
+      incoming: this.streamManagementPlugin.incomingCount,
+      outgoing: this.streamManagementPlugin.outgoingCount,
+      unacked: this.streamManagementPlugin.unackedStanzas.length,
+    }
   }
 
   render() {
@@ -175,8 +219,11 @@ export class AppComponent extends LitElement {
               ${this.renderRoster()}
             </div>
             <div slot="subroute" class="subroute-slot">
-              <disco-server-section .connection=${this.connection}></disco-server-section>
-              <!-- ${this.renderChatScreen()} -->
+              ${
+                this.activeView === "disco"
+                  ? html`<disco-server-section .connection=${this.connection} .disco=${this.discoPlugin}></disco-server-section>`
+                  : this.renderChatScreen()
+              }
             </div>
             </div>
             </app-layout>
@@ -204,16 +251,29 @@ export class AppComponent extends LitElement {
       <button @click=${() => this.sendPresence("xa")}>🟠 Extended away</button>
       <button @click="${() => this.sendPresence((prompt('Presence = "chat" | "away" | "dnd" | "xa"', "chat") as Parameters<typeof this.sendPresence>[0]) ?? "chat", prompt("Status") ?? "")}">Set Status</button>
       <hr/>
+      <button ?disabled=${!this.smSummary.enabled} @click=${() => this.streamManagementPlugin.requestAck()}>🔄 Request SM Ack (&lt;r/&gt;)</button>
+      <hr/>
       `
           : nothing
       }
       ${this.status === "connected" ? html`<button @click="${() => this.connection.disconnect()}">🛑 Disconnect</button>` : nothing}
-      ${this.status === "connecting" ? html`<button disabled>🟢 Connecting</button>` : nothing}
+      ${this.status === "connecting" || this.status === "authenticating" ? html`<button disabled>🟢 Connecting</button>` : nothing}
       ${this.status === "disconnecting" ? html`<button disabled>🛑 Disconnecting</button>` : nothing}
-      ${this.status === "disconnected" ? html`<button @click="${this.attemptConnection}">🟢 Connect</button>` : nothing}
+      ${this.status === "disconnected" || this.status === "failed" || this.status === "none" ? html`<button @click="${this.attemptConnection}">🟢 Connect</button>` : nothing}
     </div>
+    <span
+      title=${this.smSummary.id ? `SM session: ${this.smSummary.id}` : "Stream Management inactive"}
+      style="font-size: 0.8em; margin-left: 8px; opacity: 0.85;"
+    >
+      SM: ${this.smSummary.enabled ? "on" : "off"} (in:${this.smSummary.incoming} out:${this.smSummary.outgoing} unacked:${this.smSummary.unacked}${this.smSummary.resumedCount > 0 ? ` resumed:${this.smSummary.resumedCount}` : ""})
+    </span>
     ${
-      this.status === "disconnected"
+      this.lastError
+        ? html`<span style="color: #ff6b6b; font-size: 0.8em; margin-left: 8px;" title=${this.lastError}>⚠ ${this.lastError}</span>`
+        : nothing
+    }
+    ${
+      this.status === "disconnected" || this.status === "failed" || this.status === "none"
         ? html`
     <button @click="${() => (this.shadowRoot?.getElementById("settingsDialog") as HTMLDialogElement).showModal()}">Settings</button>
     <dialog id="settingsDialog">
@@ -237,8 +297,12 @@ export class AppComponent extends LitElement {
 
   private renderChatHeader() {
     return html`
-    <div style="flex: 1;align-self: center;">
+    <div style="flex: 1; align-self: center; display: flex; justify-content: space-between; align-items: center;">
       <span title="${this.jid}">${this.roster.find((c) => c.jid === this.jid)?.name} ${this.presenceData.get(this.jid)?.[0] ?? ""}</span>
+      <div>
+        <button ?disabled=${this.activeView === "chat"} @click=${() => (this.activeView = "chat")}>Chat</button>
+        <button ?disabled=${this.activeView === "disco"} @click=${() => (this.activeView = "disco")}>Disco</button>
+      </div>
     </div>
     `
   }
@@ -371,14 +435,16 @@ export class AppComponent extends LitElement {
   }
 
   mapMessage(c: Element) {
-    const messageElement = c.querySelector("forwarded message") ?? c.querySelector("message") ?? c
-    const date = c?.querySelector("delay")?.getAttribute("stamp")
+    const forwarded = parseForwarded(c)
+    const messageElement = forwarded?.stanza ?? c
+    const delay = forwarded?.delay ?? parseDelay(messageElement) ?? parseDelay(c)
+    const bodyEl = messageElement.getElementsByTagName("body").item(0)
     const message = {
-      id: messageElement?.getAttribute("id") ?? "",
-      stamp: date ? new Date(date) : undefined,
-      from: messageElement?.getAttribute("from") ?? undefined,
-      to: messageElement?.getAttribute("to") ?? undefined,
-      body: messageElement?.textContent ?? undefined,
+      id: messageElement.getAttribute("id") ?? "",
+      stamp: delay?.stamp,
+      from: messageElement.getAttribute("from") ?? undefined,
+      to: messageElement.getAttribute("to") ?? undefined,
+      body: bodyEl?.textContent ?? messageElement.textContent ?? undefined,
     }
 
     return message

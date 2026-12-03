@@ -21,10 +21,14 @@ export interface StreamManagementOptions {
   resume?: boolean
   /** Send an automatic <r/> ack request every N unacked outgoing stanzas (default: 5; set 0 to disable). */
   requestAckThreshold?: number
+  /** Invoked when Stream Management is enabled via <enabled/>. */
+  onEnabled?: (context: StreamManagementContext) => void
   /** Invoked whenever outgoing stanzas are acknowledged by the server via <a/> or <resumed/>. */
   onAck?: (ackedStanzas: XmlElement[], h: number) => void
   /** Invoked when a stream is successfully resumed via <resumed/>. */
   onResumed?: (info: { previd: string; h: number; replayedCount: number }) => void
+  /** Invoked whenever SM state or counters change (useful for reactive UIs). */
+  onStateChange?: () => void
 }
 
 interface QueuedStanza {
@@ -67,8 +71,10 @@ export class StreamManagementPlugin {
 
   private readonly wantResume: boolean
   private readonly requestAckThreshold: number
+  private readonly onEnabled?: (context: StreamManagementContext) => void
   private readonly onAck?: (ackedStanzas: XmlElement[], h: number) => void
   private readonly onResumed?: (info: { previd: string; h: number; replayedCount: number }) => void
+  private readonly onStateChange?: () => void
 
   constructor(
     private connection: XMPPConnection,
@@ -76,8 +82,10 @@ export class StreamManagementPlugin {
   ) {
     this.wantResume = options.resume ?? true
     this.requestAckThreshold = options.requestAckThreshold ?? 5
+    this.onEnabled = options.onEnabled
     this.onAck = options.onAck
     this.onResumed = options.onResumed
+    this.onStateChange = options.onStateChange
 
     this.cleanups.push(
       this.connection.onOutgoingMessage(STANZA_FILTERS, (stanza) => {
@@ -87,6 +95,7 @@ export class StreamManagementPlugin {
         this.counts.outgoing = incrementHandledCount(this.counts.outgoing)
         this.unackedQueue.push({ h: this.counts.outgoing, stanza })
         this.stanzasSinceLastRequest++
+        this.onStateChange?.()
 
         if (this.requestAckThreshold > 0 && this.stanzasSinceLastRequest >= this.requestAckThreshold) {
           this.requestAck()
@@ -98,6 +107,7 @@ export class StreamManagementPlugin {
       this.connection.on(STANZA_FILTERS, () => {
         if (this.smContext.enabled) {
           this.counts.incoming = incrementHandledCount(this.counts.incoming)
+          this.onStateChange?.()
         }
       })
     )
@@ -143,6 +153,7 @@ export class StreamManagementPlugin {
         if (status === XMPPConnectionState.Disconnected || status === XMPPConnectionState.ConnectionFailed) {
           // Unexpected drop: stop counting until re-enabled or resumed, but keep id/counts/queue for resumption
           this.smContext = { ...this.smContext, enabled: false }
+          this.onStateChange?.()
           return
         }
 
@@ -173,6 +184,8 @@ export class StreamManagementPlugin {
               }
               return null
             })
+            this.onEnabled?.(this.smContext)
+            this.onStateChange?.()
           } catch (error) {
             this.reset()
             console.error("Failed to enable Stream Management:", error)
@@ -213,6 +226,7 @@ export class StreamManagementPlugin {
     this.unackedQueue = []
     this.stanzasSinceLastRequest = 0
     this.justResumed = false
+    this.onStateChange?.()
   }
 
   dispose(): void {
@@ -233,6 +247,7 @@ export class StreamManagementPlugin {
     this.lastAckedOutgoing = normalizedH
     if (acked.length > 0) {
       this.onAck?.(acked, normalizedH)
+      this.onStateChange?.()
     }
     return acked
   }
@@ -292,6 +307,7 @@ export class StreamManagementPlugin {
       }
 
       this.onResumed?.({ previd: result.previd, h: result.h, replayedCount: toReplay.length })
+      this.onStateChange?.()
       return true
     } catch {
       this.reset()

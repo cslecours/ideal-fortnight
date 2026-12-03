@@ -260,9 +260,13 @@ describe("StreamManagement", () => {
     const ws = new FakeWebsocket()
     const conn = new XMPPConnection(ws as unknown as Websocket)
     const onAck = vi.fn()
-    const sm = new StreamManagementPlugin(conn, { requestAckThreshold: 2, onAck })
+    const onEnabled = vi.fn()
+    const onStateChange = vi.fn()
+    const sm = new StreamManagementPlugin(conn, { requestAckThreshold: 2, onAck, onEnabled, onStateChange })
 
     await connectAndEnableSm(ws, conn)
+    expect(onEnabled).toHaveBeenCalledTimes(1)
+    expect(onStateChange).toHaveBeenCalled()
     ws.sent.length = 0
 
     conn.sendMessage({ to: "bob@example.com", type: "chat" }, createElement("body", {}, "msg 1"))

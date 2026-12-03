@@ -45,6 +45,14 @@ export {
 export { buildDelay, type DelayInfo, parseDelay } from "./xmpp/extensions/delay"
 export { buildForwarded, type ForwardedStanza, parseForwarded } from "./xmpp/extensions/forwarding"
 export { buildRsmSet, parseRsmSet, type RsmRequest, type RsmSet } from "./xmpp/extensions/rsm"
+export {
+  getTrustedStanzaId,
+  originIdElement,
+  type ParsedStanzaIds,
+  parseStanzaIds,
+  type StanzaId,
+  stanzaIdElement,
+} from "./xmpp/extensions/stanzaIds"
 export { getBareJidFromJid, getDomain, getNodeFromJid, getResourceFromJid, type ParsedJid, parseJid } from "./xmpp/jid"
 export {
   BOOKMARKS_PUBLISH_OPTIONS,

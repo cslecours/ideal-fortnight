@@ -59,4 +59,5 @@ export const Namespaces = {
   DATA: "jabber:x:data",
   HTTP_UPLOAD: "urn:xmpp:http:upload:0",
   OOB: "jabber:x:oob",
+  SID: "urn:xmpp:sid:0",
 }

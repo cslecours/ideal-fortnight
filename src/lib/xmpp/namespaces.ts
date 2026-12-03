@@ -77,4 +77,5 @@ export const Namespaces = {
   OMEMO_DEVICES: "urn:xmpp:omemo:2:devices",
   OMEMO_BUNDLES: "urn:xmpp:omemo:2:bundles",
   SCE: "urn:xmpp:sce:1",
+  VCARD_TEMP: "vcard-temp",
 }

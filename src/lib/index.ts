@@ -266,7 +266,15 @@ export {
   StreamManagementPlugin,
   withStreamManagement,
 } from "./xmpp/plugins/StreamManagement"
-export { VCardTempPlugin } from "./xmpp/plugins/VCardPlugin"
+export {
+  buildVCardElement,
+  parseVCard,
+  type VCard,
+  type VCardName,
+  type VCardPhoto,
+  type VCardPluginOptions,
+  VCardTempPlugin,
+} from "./xmpp/plugins/VCardPlugin"
 export {
   type PresenceInfo,
   PresencePlugin,

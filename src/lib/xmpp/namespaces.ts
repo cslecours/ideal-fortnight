@@ -22,6 +22,12 @@ export const Namespaces = {
   BOOKMARKS: "storage:bookmarks",
   PRIVACY: "jabber:iq:privacy",
   DELAY: "jabber:x:delay",
+  DELAY_URN: "urn:xmpp:delay",
+  FORWARD: "urn:xmpp:forward:0",
+  CARBONS: "urn:xmpp:carbons:2",
+  CHATSTATES: "http://jabber.org/protocol/chatstates",
+  SM: "urn:xmpp:sm:3",
+  PING: "urn:xmpp:ping",
   PUBSUB: "http://jabber.org/protocol/pubsub",
   // XMPP.Caps
   CAPS: "http://jabber.org/protocol/caps",

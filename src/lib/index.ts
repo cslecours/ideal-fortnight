@@ -22,13 +22,29 @@ export {
 export { capabilitiesCache } from "./xmpp/disco/caps/capabilitiesCache"
 export { DiscoPlugin } from "./xmpp/disco/discoPlugin"
 export { fromDiscoResult } from "./xmpp/disco/discoResult"
+export {
+  buildDataForm,
+  buildSubmitForm,
+  type DataForm,
+  type DataFormField,
+  type DataFormFieldType,
+  type DataFormOption,
+  type DataFormType,
+  getFieldValue,
+  getFieldValues,
+  parseDataForm,
+  parseDataForms,
+} from "./xmpp/extensions/dataForms"
+export { buildDelay, type DelayInfo, parseDelay } from "./xmpp/extensions/delay"
+export { buildForwarded, type ForwardedStanza, parseForwarded } from "./xmpp/extensions/forwarding"
+export { buildRsmSet, parseRsmSet, type RsmRequest, type RsmSet } from "./xmpp/extensions/rsm"
 export { getBareJidFromJid, getDomain, getNodeFromJid, getResourceFromJid, type ParsedJid, parseJid } from "./xmpp/jid"
 export { MucSubPlugin as MucPlugin } from "./xmpp/muc/MucPlugin"
 export { MucSubPlugin } from "./xmpp/muc/MucSubPlugin"
 export { Namespaces } from "./xmpp/namespaces"
 export { enableCarbon, withCarbons } from "./xmpp/plugins/Carbon"
 export { ChatStatesPlugin } from "./xmpp/plugins/ChatStates"
-export { MessageArchiveManagementPlugin, type QueryOptions, type QueryResult, type RsmSet } from "./xmpp/plugins/MessageArchive"
+export { MessageArchiveManagementPlugin, type QueryOptions, type QueryResult } from "./xmpp/plugins/MessageArchive"
 export { resumeStream, SM_NAMESPACE, type StreamManagementContext, withStreamManagement } from "./xmpp/plugins/StreamManagement"
 export { VCardTempPlugin } from "./xmpp/plugins/VCardPlugin"
 export { Roster, type RosterItem } from "./xmpp/roster/RosterPlugin"

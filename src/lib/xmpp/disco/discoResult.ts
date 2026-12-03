@@ -1,36 +1,19 @@
-import { Namespaces } from "../namespaces"
-import { buildCapabilities, type CapabilityForm, type CapabilityFormField } from "./caps/capabilities"
+import { parseDataForms } from "../extensions/dataForms"
+import { buildCapabilities, type CapabilityForm } from "./caps/capabilities"
 
 function parseDiscoForms(element: Element): CapabilityForm[] {
   const forms: CapabilityForm[] = []
-  const xElements = Array.from(element.getElementsByTagName("x"))
-
-  for (const xEl of xElements) {
-    if (xEl.getAttribute("xmlns") !== Namespaces.DATA) {
+  for (const form of parseDataForms(element)) {
+    if (!form.formType) {
       continue
     }
-
-    let formType: string | undefined
-    const fields: CapabilityFormField[] = []
-
-    for (const fieldEl of Array.from(xEl.getElementsByTagName("field"))) {
-      const fieldVar = fieldEl.getAttribute("var")
-      if (!fieldVar) {
-        continue
-      }
-      const values = Array.from(fieldEl.getElementsByTagName("value")).map((v) => v.textContent ?? "")
-      if (fieldVar === "FORM_TYPE") {
-        formType = values[0]
-      } else {
-        fields.push({ var: fieldVar, values })
-      }
-    }
-
-    if (formType) {
-      forms.push({ formType, fields })
-    }
+    forms.push({
+      formType: form.formType,
+      fields: form.fields
+        .filter((f): f is typeof f & { var: string } => !!f.var && f.var !== "FORM_TYPE")
+        .map((f) => ({ var: f.var, values: f.values })),
+    })
   }
-
   return forms
 }
 

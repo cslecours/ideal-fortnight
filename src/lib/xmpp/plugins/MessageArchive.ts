@@ -1,11 +1,13 @@
-import { createElement } from "../../xml/createElement"
 import { isElement } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
+import { buildRsmSet, parseRsmSet, type RsmSet } from "../extensions/rsm"
 import { getBareJidFromJid } from "../jid"
 import { Namespaces } from "../namespaces"
 import { iqStanza, queryStanzaPart } from "../stanza"
 import type { XMPPConnection } from "../XMPPConnection"
 import { detectErrors } from "../xmpp.errors"
+
+export type { RsmSet }
 
 export interface QueryOptions {
   jid?: string
@@ -13,12 +15,6 @@ export interface QueryOptions {
   before?: string
   after?: string
   max?: number
-}
-
-export interface RsmSet {
-  count?: number
-  first?: string
-  last?: string
 }
 
 export interface QueryResult {
@@ -55,25 +51,17 @@ export class MessageArchiveManagementPlugin {
     const id = crypto.randomUUID()
     const queryid = options.queryid ?? crypto.randomUUID()
 
-    const rsmChildren: XmlElement[] = []
-    if (options.max !== undefined) {
-      rsmChildren.push(createElement("max", {}, `${options.max}`))
-    }
-    if (options.before !== undefined || !options.after) {
-      rsmChildren.push(createElement("before", {}, options.before || undefined))
-    }
-    if (options.after !== undefined) {
-      rsmChildren.push(createElement("after", {}, options.after))
-    }
+    const rsmSet = buildRsmSet({
+      max: options.max,
+      before: options.before !== undefined ? options.before : !options.after ? true : undefined,
+      after: options.after,
+    })
 
     const xmppRequest = this.xmpp.sendAsync(
       iqStanza(
         "set",
         { to: options.jid, from: this.xmpp.jid, id },
-        queryStanzaPart({ xmlns: Namespaces.MAM, queryid }, [
-          ...queryChildren,
-          createElement("set", { xmlns: Namespaces.RSM }, rsmChildren),
-        ])
+        queryStanzaPart({ xmlns: Namespaces.MAM, queryid }, [...queryChildren, rsmSet])
       ),
       (e) => {
         if (e.tagName === "message") {
@@ -89,21 +77,13 @@ export class MessageArchiveManagementPlugin {
             detectErrors(e)
           }
           const finElement = e.getElementsByTagName("fin").item(0)
-          const setElement = finElement?.getElementsByTagName("set").item(0)
-          if (!finElement || !setElement) {
+          const set = finElement ? parseRsmSet(finElement) : undefined
+          if (!finElement || !set) {
             throw new Error("expected a fin and set element in the last archive message")
           }
 
           const fin = {
             complete: finElement.getAttribute("complete") === "true",
-          }
-
-          const countText = setElement.getElementsByTagName("count").item(0)?.textContent
-          const parsedCount = countText != null ? Number.parseInt(countText, 10) : Number.NaN
-          const set: RsmSet = {
-            count: Number.isNaN(parsedCount) ? undefined : parsedCount,
-            first: setElement.getElementsByTagName("first").item(0)?.textContent || undefined,
-            last: setElement.getElementsByTagName("last").item(0)?.textContent || undefined,
           }
 
           const firstId = set.first ?? (result[0] ? (findMamResult(result[0])?.getAttribute("id") ?? undefined) : undefined)

@@ -68,6 +68,7 @@ import {
   findMessageById,
   ingestMessageElement,
   prettyPrintXml,
+  serializeElement,
   summarizeReactions,
 } from "../messageStore"
 import type {
@@ -405,7 +406,7 @@ export class AppComponent extends LitElement {
     // XML Console capture (inbound & outbound)
     this.cleanups.push(
       this.connection.on({ tagName: "" }, (el) => {
-        this.pushXmlLog("in", el.tagName, el.toString())
+        this.pushXmlLog("in", el.tagName, serializeElement(el))
       })
     )
     this.cleanups.push(
@@ -454,7 +455,7 @@ export class AppComponent extends LitElement {
           ownJid: this.connection.jid ?? this.ownBareJid,
           archiveJid: this.ownBareJid,
           isGroupchat: false,
-          rawXml: el.toString(),
+          rawXml: serializeElement(el),
         })
         if (next !== current) {
           this.setConversationMessages(key, next)
@@ -485,7 +486,7 @@ export class AppComponent extends LitElement {
           isGroupchat: true,
           ownNick: room?.nick,
           delayStamp: msg.delay?.stamp,
-          rawXml: msg.raw.toString(),
+          rawXml: serializeElement(msg.raw),
         })
         if (next !== current) {
           this.setConversationMessages(key, next)
@@ -772,7 +773,7 @@ export class AppComponent extends LitElement {
       isGroupchat: false,
       delayStamp: carbon.delay?.stamp,
       fromCarbon: true,
-      rawXml: carbon.message.toString(),
+      rawXml: serializeElement(carbon.message),
     })
     if (next !== current) {
       this.setConversationMessages(key, next)
@@ -922,7 +923,7 @@ export class AppComponent extends LitElement {
       ownNick,
       archiveId: archived.archiveId,
       delayStamp: archived.delay?.stamp,
-      rawXml: archived.message.toString(),
+      rawXml: serializeElement(archived.message),
     })
   }
 

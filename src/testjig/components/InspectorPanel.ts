@@ -10,7 +10,7 @@ import {
   type UploadServiceInfo,
   type XMPPConnection,
 } from "../../lib/index"
-import { prettyPrintXml } from "../messageStore"
+import { prettyPrintXml, serializeElement } from "../messageStore"
 import type { InspectorTab, PubSubLogEntry, SmSummary, XmlLogEntry } from "../models"
 import "./AvatarBadge"
 import "./DiscoServerSection"
@@ -415,7 +415,9 @@ export class InspectorPanel extends LitElement {
       if (items.length === 0) {
         this.psOutput = "(no items returned)"
       } else {
-        this.psOutput = items.map((item) => `--- item id="${item.id ?? ""}" ---\n${prettyPrintXml(item.raw.toString())}`).join("\n\n")
+        this.psOutput = items
+          .map((item) => `--- item id="${item.id ?? ""}" ---\n${prettyPrintXml(serializeElement(item.raw))}`)
+          .join("\n\n")
       }
     } catch (err) {
       this.psOutput = `Error: ${err instanceof Error ? err.message : String(err)}`

@@ -16,8 +16,10 @@ export function applyTheme(mode: ThemeMode): void {
   localStorage.setItem(THEME_STORAGE_KEY, mode)
   if (mode === "system") {
     document.documentElement.removeAttribute("data-theme")
+    document.documentElement.style.colorScheme = "light dark"
   } else {
     document.documentElement.setAttribute("data-theme", mode)
+    document.documentElement.style.colorScheme = mode
   }
 }
 

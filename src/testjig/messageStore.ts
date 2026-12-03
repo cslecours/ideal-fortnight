@@ -291,6 +291,16 @@ export function buildReplyFallback(quotedBody: string, replyText: string): { ful
 }
 
 /**
+ * Serialize a DOM Element (browser native or xmldom) to an XML string.
+ */
+export function serializeElement(element: Element): string {
+  if (typeof globalThis.XMLSerializer !== "undefined") {
+    return new globalThis.XMLSerializer().serializeToString(element)
+  }
+  return element.toString()
+}
+
+/**
  * Pretty-print a single XML stanza string for readable inspection in the XML Console.
  */
 export function prettyPrintXml(xml: string): string {

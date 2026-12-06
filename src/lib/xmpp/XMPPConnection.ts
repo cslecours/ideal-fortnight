@@ -199,7 +199,7 @@ export class XMPPConnection implements XMPPPluginAPI {
       this.reconnectTimer = undefined
       if (!this.manualDisconnect) {
         this.connect(connectOpts).catch(() => {
-          // Next retry will be scheduled by connectionStatus$ handler
+          this.scheduleReconnectIfEnabled()
         })
       }
     }, delay)
@@ -450,9 +450,13 @@ export class XMPPConnection implements XMPPPluginAPI {
     this.websocket.close()
   }
 
-  /** Close the underlying transport without disabling automatic reconnection (e.g. after keepalive timeout). */
+  /** Abandon the underlying transport immediately without disabling automatic reconnection (e.g. after keepalive timeout). */
   public abort() {
-    this.websocket.close()
+    if (typeof this.websocket.abort === "function") {
+      this.websocket.abort()
+    } else {
+      this.websocket.close()
+    }
   }
 
   async unsubscribe() {

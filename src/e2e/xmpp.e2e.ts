@@ -63,24 +63,25 @@ describe("Live XMPP Integration Suite (ejabberd-local)", () => {
 
   it("enables Stream Management (XEP-0198), survives abrupt WebSocket drop via <resume/>, and delivers unacked messages", async () => {
     const bobMessages: ClientMessage[] = []
+    let bobPresence!: PresencePlugin
     const bob = await connectAccount(config, config.bob, "e2e-sm-bob", {
       sasl2: false,
       beforeConnect: (client) => {
-        client.register("presence", new PresencePlugin(client.connection))
+        bobPresence = client.register("presence", new PresencePlugin(client.connection))
         client.onMessage((msg) => bobMessages.push(msg))
       },
     })
-    const bobPresence = new PresencePlugin(bob.connection)
-    bob.register("presence-helper", bobPresence)
     bobPresence.setPresence({ show: "chat" })
 
     let sm!: StreamManagementPlugin
     let resumedInfo: { previd: string; h: number; replayedCount: number } | undefined
+    const aliceStates: XMPPConnectionState[] = []
 
     const alice = await connectAccount(config, config.alice, "e2e-sm-alice", {
       sasl2: false,
       reconnect: { initialDelayMs: 250, maxDelayMs: 1_000, maxAttempts: 5 },
       beforeConnect: (client) => {
+        client.onConnectionStatusChange((s) => aliceStates.push(s))
         sm = client.register(
           "sm",
           new StreamManagementPlugin(client.connection, {
@@ -102,7 +103,12 @@ describe("Live XMPP Integration Suite (ejabberd-local)", () => {
       alice.sendChatMessage(config.bob.bareJid, marker)
       alice.connection.abort()
 
-      const resumed = await waitFor(() => resumedInfo, 10_000, 50, "SM resumed")
+      const resumed = await waitFor(
+        () => resumedInfo,
+        10_000,
+        50,
+        () => `SM resumed (states=${aliceStates.join("->")}, sm=${JSON.stringify(sm.context)})`
+      )
       expect(resumed.previd).toBe(originalSmId)
       expect(sm.context.enabled).toBe(true)
 

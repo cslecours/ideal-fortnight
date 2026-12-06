@@ -13,6 +13,8 @@ class FakeWebsocket {
   private _message$ = new Subject<string>()
   public sent: string[] = []
   public closedCount = 0
+  public abortedCount = 0
+  public connectCount = 0
   public openOnConnect = true
   public failOnConnect = false
 
@@ -29,6 +31,7 @@ class FakeWebsocket {
   }
 
   connect(_url: string | URL, _protocols: string[]) {
+    this.connectCount++
     this._status$.next(ConnectionStatus.Connecting)
     queueMicrotask(() => {
       if (this.failOnConnect) {
@@ -48,6 +51,13 @@ class FakeWebsocket {
 
   close() {
     this.closedCount++
+    if (this._status$.value !== ConnectionStatus.Closed) {
+      this._status$.next(ConnectionStatus.Closed)
+    }
+  }
+
+  abort() {
+    this.abortedCount++
     if (this._status$.value !== ConnectionStatus.Closed) {
       this._status$.next(ConnectionStatus.Closed)
     }
@@ -286,5 +296,54 @@ describe("XMPPConnection", () => {
     await connectPromise
     expect(conn.jid).toBe("alice@example.com/auto")
     await conn.disconnect()
+  })
+
+  it("aborts transport via websocket.abort() and retries reconnection after a failed attempt", async () => {
+    vi.useFakeTimers()
+    try {
+      const ws = new FakeWebsocket()
+      const conn = new XMPPConnection(ws as unknown as Websocket)
+
+      const connectPromise = conn.connect({
+        url: "wss://example.com/ws",
+        reconnect: { initialDelayMs: 50, maxDelayMs: 100, maxAttempts: 3 },
+        auth: { domain: "example.com", authcid: "alice", pass: "secret", resource: "web" },
+      })
+
+      await flushMicrotasks()
+      ws.receive(
+        '<stream:features xmlns:stream="http://etherx.jabber.org/streams"><mechanisms xmlns="urn:ietf:params:xml:ns:xmpp-sasl"><mechanism>PLAIN</mechanism></mechanisms></stream:features>'
+      )
+      await flushMicrotasks()
+      ws.receive('<success xmlns="urn:ietf:params:xml:ns:xmpp-sasl"/>')
+      await flushMicrotasks()
+      ws.receive(
+        '<stream:features xmlns:stream="http://etherx.jabber.org/streams"><bind xmlns="urn:ietf:params:xml:ns:xmpp-bind"/></stream:features>'
+      )
+      await flushMicrotasks()
+      const bindId = parseXml(ws.sent[3]).getAttribute("id")
+      ws.receive(
+        `<iq xmlns="jabber:client" type="result" id="${bindId}"><bind xmlns="urn:ietf:params:xml:ns:xmpp-bind"><jid>alice@example.com/web</jid></bind></iq>`
+      )
+      await connectPromise
+
+      // Force the first reconnect attempt to fail, then verify a second reconnect attempt is still scheduled
+      ws.failOnConnect = true
+      conn.abort()
+      expect(ws.abortedCount).toBe(1)
+
+      await vi.advanceTimersByTimeAsync(100)
+      await flushMicrotasks()
+      expect(ws.connectCount).toBe(2)
+
+      ws.failOnConnect = false
+      await vi.advanceTimersByTimeAsync(200)
+      await flushMicrotasks()
+      expect(ws.connectCount).toBe(3)
+
+      await conn.disconnect()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

@@ -39,7 +39,27 @@ export class Websocket {
     return this.socket?.readyState === WebSocket.OPEN
   }
 
+  private detachSocket(socket: WebSocket | undefined) {
+    if (!socket) {
+      return
+    }
+    socket.onopen = null
+    socket.onclose = null
+    socket.onerror = null
+    socket.onmessage = null
+  }
+
   connect(url: string | URL, protocols: string[]) {
+    if (this.socket) {
+      const previous = this.socket
+      this.socket = undefined
+      this.detachSocket(previous)
+      try {
+        previous.close(1000)
+      } catch {
+        // Ignore close errors on an already-closed or invalid socket
+      }
+    }
     this._connectionStatusSubject.next(ConnectionStatus.Connecting)
     const socket = new WebSocket(url, protocols)
     socket.onopen = (ev) => this.onOpen(ev)
@@ -49,8 +69,29 @@ export class Websocket {
     this.socket = socket
   }
 
-  close() {
-    this.socket?.close(1000)
+  close(code = 1000) {
+    this.socket?.close(code)
+  }
+
+  /**
+   * Immediately abandon the active WebSocket without waiting for the RFC 6455 close
+   * handshake to finish (essential when the peer or network stops responding).
+   */
+  abort(code = 4000) {
+    const socket = this.socket
+    this.socket = undefined
+    if (socket) {
+      this.detachSocket(socket)
+      try {
+        socket.close(code)
+      } catch {
+        // Ignore close errors if the socket is already closing or closed
+      }
+    }
+    if (this._connectionStatusSubject.value !== ConnectionStatus.Closed) {
+      this.logDebug("\u001b[33m", "ABORT")
+      this._connectionStatusSubject.next(ConnectionStatus.Closed)
+    }
   }
 
   private logDebug(colorCode: string, label: string, payload?: unknown) {

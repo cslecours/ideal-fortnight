@@ -125,7 +125,7 @@ export async function waitFor<T>(
   predicate: () => T | undefined | false | null,
   timeoutMs = 10_000,
   intervalMs = 50,
-  label = "condition"
+  label: string | (() => string) = "condition"
 ): Promise<T> {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
@@ -135,7 +135,8 @@ export async function waitFor<T>(
     }
     await sleep(intervalMs)
   }
-  throw new Error(`Timed out after ${timeoutMs}ms waiting for ${label}`)
+  const resolvedLabel = typeof label === "function" ? label() : label
+  throw new Error(`Timed out after ${timeoutMs}ms waiting for ${resolvedLabel}`)
 }
 
 export function sleep(ms: number): Promise<void> {

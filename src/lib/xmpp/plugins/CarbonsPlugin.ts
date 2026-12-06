@@ -72,7 +72,7 @@ export function parseCarbonMessage(outerMessage: Element, ownBareJid: string): C
   }
 
   const forwarded = parseForwarded(wrapper)
-  if (!forwarded || forwarded.stanza.tagName !== "message") {
+  if (forwarded?.stanza.tagName !== "message") {
     return undefined
   }
 

@@ -12,8 +12,29 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
+  "keywords": [
+    "xmpp",
+    "websocket",
+    "rfc7395",
+    "rfc6120",
+    "rfc6121",
+    "omemo",
+    "sasl2",
+    "muc",
+    "pubsub",
+    "typescript"
+  ],
+  "homepage": "https://github.com/cslecours/ideal-fortnight#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cslecours/ideal-fortnight.git"
+  },
+  "bugs": {
+    "url": "https://github.com/cslecours/ideal-fortnight/issues"
+  },
   "scripts": {
     "build": "vite build && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",

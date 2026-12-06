@@ -1,6 +1,3 @@
-import fs from "node:fs/promises"
-import os from "node:os"
-import path from "node:path"
 import { describe, expect, it } from "vitest"
 import { createNodeFileOmemoStore, SerializedOmemoStore } from "./OmemoStorageAdapters"
 
@@ -58,6 +55,16 @@ describe("OMEMO Storage Adapters", () => {
   })
 
   it("persists and reloads state on disk with createNodeFileOmemoStore", async () => {
+    const fsMod = "node:fs/promises"
+    const osMod = "node:os"
+    const pathMod = "node:path"
+    const fs = (await import(/* @vite-ignore */ fsMod)) as {
+      mkdtemp(prefix: string): Promise<string>
+      rm(p: string, opts: { recursive: boolean; force: boolean }): Promise<void>
+    }
+    const os = (await import(/* @vite-ignore */ osMod)) as { tmpdir(): string }
+    const path = (await import(/* @vite-ignore */ pathMod)) as { join(...parts: string[]): string }
+
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "ideal-fortnight-omemo-"))
     const filePath = path.join(tmpDir, "nested", "omemo-store.json")
     try {

@@ -36,6 +36,7 @@ export {
   type ScramSession,
 } from "./xmpp/auth/scram"
 export { authResponseStanza, authStanza, bindStanza, closeStanza, openStanza } from "./xmpp/auth/xmlAuthMessages"
+export { BaseXMPPPlugin, ListenerSet, type Unsubscribe } from "./xmpp/BasePlugin"
 export {
   buildCapabilities,
   type Capabilities,
@@ -47,6 +48,7 @@ export {
   toVerString,
 } from "./xmpp/disco/caps/capabilities"
 export { capabilitiesCache } from "./xmpp/disco/caps/capabilitiesCache"
+export { DiscoPlugin, type DiscoPluginOptions, type PeerCapsInfo } from "./xmpp/disco/DiscoPlugin"
 export {
   type DiscoItem,
   discoInfoQueryStanza,
@@ -54,18 +56,7 @@ export {
   discoItemsQueryStanza,
   discoItemsResultStanza,
 } from "./xmpp/disco/discoElements"
-export { DiscoPlugin, type DiscoPluginOptions, type PeerCapsInfo } from "./xmpp/disco/DiscoPlugin"
 export { fromDiscoResult } from "./xmpp/disco/discoResult"
-export {
-  ALT_CONNECTION_REL,
-  type AltConnectionDiscoveryResult,
-  type AltConnectionEndpoint,
-  type DiscoverAltConnectionsOptions,
-  discoverAltConnections,
-  discoverWebSocketUrl,
-  parseHostMetaJson,
-  parseHostMetaXml,
-} from "./xmpp/stream/altConnections"
 export {
   buildDataForm,
   buildSubmitForm,
@@ -118,7 +109,6 @@ export {
   type StanzaId,
   stanzaIdElement,
 } from "./xmpp/extensions/stanzaIds"
-export { BaseXMPPPlugin, ListenerSet, type Unsubscribe } from "./xmpp/BasePlugin"
 export { getBareJidFromJid, getDomain, getNodeFromJid, getResourceFromJid, type ParsedJid, parseJid } from "./xmpp/jid"
 export {
   BOOKMARKS_PUBLISH_OPTIONS,
@@ -164,6 +154,13 @@ export {
   type OmemoTrustPolicy,
   type SendEncryptedMessageOptions,
 } from "./xmpp/omemo/OmemoPlugin"
+export {
+  createNodeFileOmemoStore,
+  IndexedDbOmemoStore,
+  type IndexedDbOmemoStoreOptions,
+  type OmemoSerializationBackend,
+  SerializedOmemoStore,
+} from "./xmpp/omemo/OmemoStorageAdapters"
 export {
   InMemoryOmemoStore,
   type OmemoKeyPair,
@@ -279,6 +276,31 @@ export {
 } from "./xmpp/plugins/MessageArchiveManagementPlugin"
 export { PingPlugin, type PingPluginOptions, pingElement } from "./xmpp/plugins/PingPlugin"
 export {
+  type PresenceInfo,
+  PresencePlugin,
+  type PresenceShow,
+  type PresenceType,
+  parsePresence,
+} from "./xmpp/plugins/PresencePlugin"
+export {
+  type PubSubEvent,
+  type PubSubEventType,
+  type PubSubFormValues,
+  type PubSubGetItemsOptions,
+  type PubSubItem,
+  PubSubPlugin,
+  type PubSubPluginOptions,
+  parsePubSubEvents,
+  parsePubSubItem,
+} from "./xmpp/plugins/PubSubPlugin"
+export {
+  buildSoftwareVersionElement,
+  parseSoftwareVersion,
+  type SoftwareVersion,
+  SoftwareVersionPlugin,
+  type SoftwareVersionPluginOptions,
+} from "./xmpp/plugins/SoftwareVersionPlugin"
+export {
   buildSoftwareVersionElement,
   parseSoftwareVersion,
   type SoftwareVersion,
@@ -308,24 +330,6 @@ export {
   VCardTempPlugin,
 } from "./xmpp/plugins/VCardPlugin"
 export {
-  type PresenceInfo,
-  PresencePlugin,
-  type PresenceShow,
-  type PresenceType,
-  parsePresence,
-} from "./xmpp/plugins/PresencePlugin"
-export {
-  type PubSubEvent,
-  type PubSubEventType,
-  type PubSubFormValues,
-  type PubSubGetItemsOptions,
-  type PubSubItem,
-  PubSubPlugin,
-  type PubSubPluginOptions,
-  parsePubSubEvents,
-  parsePubSubItem,
-} from "./xmpp/plugins/PubSubPlugin"
-export {
   parseRosterItem,
   Roster,
   type RosterCacheSnapshot,
@@ -344,6 +348,16 @@ export {
   presenceStanza,
   queryStanzaPart,
 } from "./xmpp/stanza"
+export {
+  ALT_CONNECTION_REL,
+  type AltConnectionDiscoveryResult,
+  type AltConnectionEndpoint,
+  type DiscoverAltConnectionsOptions,
+  discoverAltConnections,
+  discoverWebSocketUrl,
+  parseHostMetaJson,
+  parseHostMetaXml,
+} from "./xmpp/stream/altConnections"
 export { extractChannelBindingTypes, featureDetection, hasFeature, isStreamFeatures } from "./xmpp/stream/featureDetection"
 export type { IqHandler, IqHandlerCriteria, StanzaFilter, XMPPPluginAPI } from "./xmpp/XMPP.api"
 export {

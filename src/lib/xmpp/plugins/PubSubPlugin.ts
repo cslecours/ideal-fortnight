@@ -242,11 +242,7 @@ export class PubSubPlugin extends BaseXMPPPlugin {
       ...(notify !== undefined ? { notify: notify ? "true" : "false" } : {}),
     }
     const attrs = to ? { to } : {}
-    await this.xmpp.sendIq(
-      "set",
-      attrs,
-      h("pubsub", { xmlns: Namespaces.PUBSUB }, h("retract", retractAttrs, h("item", { id: itemId })))
-    )
+    await this.xmpp.sendIq("set", attrs, h("pubsub", { xmlns: Namespaces.PUBSUB }, h("retract", retractAttrs, h("item", { id: itemId }))))
   }
 
   /**

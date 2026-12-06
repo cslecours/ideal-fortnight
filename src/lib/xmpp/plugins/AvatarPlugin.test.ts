@@ -6,9 +6,9 @@ import { ConnectionStatus } from "../../websocket/websocket.models"
 import { parseXml } from "../../xml/parseXml"
 import { DiscoPlugin } from "../disco/DiscoPlugin"
 import { Namespaces } from "../namespaces"
-import { PubSubPlugin } from "./PubSubPlugin"
 import { XMPPConnection } from "../XMPPConnection"
 import { AvatarPlugin, sha1Hex } from "./AvatarPlugin"
+import { PubSubPlugin } from "./PubSubPlugin"
 
 class FakeWebsocket {
   private _status$ = new BehaviorSubject<ConnectionStatus>(ConnectionStatus.Open)

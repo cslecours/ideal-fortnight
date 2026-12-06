@@ -55,7 +55,7 @@ See [src/lib/xmpp/README.md](src/lib/xmpp/README.md) for detailed plugin and ext
 ### Installation
 
 ```sh
-git clone https://github.com/your-username/ideal-fortnight.git
+git clone https://github.com/cslecours/ideal-fortnight.git
 cd ideal-fortnight
 npm install
 ```

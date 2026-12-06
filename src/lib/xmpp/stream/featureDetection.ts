@@ -24,7 +24,7 @@ export function hasFeature(features: ReturnType<typeof featureDetection> | undef
       ?.find((x) => x.name === featureName && (xmlns === undefined || x.xmlns === xmlns))
       ?.value.map((x) => x.textContent)
       .filter(<T>(x: T): x is NonNullable<T> => !!x)
-      .flatMap((x) => x) || null
+      .flat() || null
 
   return feature
 }

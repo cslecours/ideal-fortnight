@@ -18,7 +18,7 @@ function fromElementToObject(element: Element, includeTagName: boolean): BasicRe
     return true
   }
 
-  if (element.attributes.length === 0 && element.childNodes.length === 1 && !!element.firstChild) {
+  if (element.attributes.length === 0 && element.childNodes.length === 1 && element.firstChild) {
     if (isTextNode(element.firstChild)) {
       return element.firstChild.textContent
     }
@@ -27,7 +27,7 @@ function fromElementToObject(element: Element, includeTagName: boolean): BasicRe
     }
   }
 
-  if (element.childNodes.length > 0 && Array.from(element.childNodes).every((x) => isElement(x) && x.tagName + "s" === element.tagName)) {
+  if (element.childNodes.length > 0 && Array.from(element.childNodes).every((x) => isElement(x) && `${x.tagName}s` === element.tagName)) {
     return {
       ...((includeTagName && { tagName: element.tagName }) || {}),
       items: Array.from(element.childNodes)

@@ -378,11 +378,7 @@ export class MucPlugin extends BaseXMPPPlugin {
   }
 
   async getByAffiliation(roomJid: string, affiliation: RoomAffiliation) {
-    return await this.xmpp.sendIq(
-      "get",
-      { to: roomJid },
-      queryStanzaPart({ xmlns: Namespaces.MUC_ADMIN }, h("item", { affiliation }))
-    )
+    return await this.xmpp.sendIq("get", { to: roomJid }, queryStanzaPart({ xmlns: Namespaces.MUC_ADMIN }, h("item", { affiliation })))
   }
 
   async getRoomMembers(roomJid: string) {

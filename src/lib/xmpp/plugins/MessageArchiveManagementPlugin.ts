@@ -80,7 +80,7 @@ export function parseMamResult(element: Element): ArchivedMessage | undefined {
     return undefined
   }
   const forwarded = parseForwarded(resultEl)
-  if (!forwarded || forwarded.stanza.tagName !== "message") {
+  if (forwarded?.stanza.tagName !== "message") {
     return undefined
   }
   const inner = forwarded.stanza

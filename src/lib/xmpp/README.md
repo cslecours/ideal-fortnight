@@ -5,6 +5,7 @@ All classes, helpers, and types below are exported from the package root (`ideal
 ## Authentication & Stream Setup
 
 ### Supported SASL Mechanisms
+
 - **SASL 1 (RFC 6120):** `SCRAM-SHA-256`, `SCRAM-SHA-1`, `PLAIN`, `X-OAUTH2`, and `ANONYMOUS` (RFC 4505)
 - **SASL 2 (XEP-0388):** Inline Bind 2 (XEP-0386), inline Stream Management / Carbons / CSI, and FAST token authentication (XEP-0484)
 - **Downgrade & Channel Binding Protection:** XEP-0474 (`d=`/`h=` verification) and XEP-0440 channel-binding parsing
@@ -81,10 +82,7 @@ import { BookmarksPlugin, MucPlugin, PubSubPlugin, XMPPClient } from "../index"
 const client = new XMPPClient()
 const pubsub = client.register("pubsub", new PubSubPlugin(client.connection, { disco: client.disco }))
 const muc = client.register("muc", new MucPlugin(client.connection))
-const bookmarks = client.register(
-  "bookmarks",
-  new BookmarksPlugin(pubsub, { disco: client.disco, muc })
-)
+const bookmarks = client.register("bookmarks", new BookmarksPlugin(pubsub, { disco: client.disco, muc }))
 
 muc.onMessage((msg) => {
   console.log(`[${msg.roomJid}] ${msg.nick}: ${msg.body}`)

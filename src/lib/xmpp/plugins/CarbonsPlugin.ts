@@ -30,6 +30,8 @@ export interface CarbonsPluginOptions {
   disco?: DiscoPlugin
   /** Invoked whenever a validated carbon copy message is received. */
   onCarbon?: (carbon: CarbonMessage) => void
+  /** Invoked whenever Message Carbons enabled state changes. */
+  onEnabledChange?: (enabled: boolean) => void
 }
 
 export function enableCarbon(): XmlElement {
@@ -91,6 +93,7 @@ export function parseCarbonMessage(outerMessage: Element, ownBareJid: string): C
 export class CarbonsPlugin extends BaseXMPPPlugin {
   private _enabled = false
   private listeners = new ListenerSet<[carbon: CarbonMessage]>()
+  private enabledListeners = new ListenerSet<[enabled: boolean]>()
 
   constructor(
     private connection: XMPPPluginAPI,
@@ -99,6 +102,9 @@ export class CarbonsPlugin extends BaseXMPPPlugin {
     super()
     if (options.onCarbon) {
       this.listeners.add(options.onCarbon)
+    }
+    if (options.onEnabledChange) {
+      this.enabledListeners.add(options.onEnabledChange)
     }
 
     this.addCleanup(
@@ -119,12 +125,12 @@ export class CarbonsPlugin extends BaseXMPPPlugin {
       this.addCleanup(
         this.connection.onConnectionStatusChange(async (status) => {
           if (status === XMPPConnectionState.Disconnected || status === XMPPConnectionState.ConnectionFailed) {
-            this._enabled = false
+            this.setEnabled(false)
             return
           }
           if (status === XMPPConnectionState.Connected) {
             if (this.connection.context.sasl2Result?.carbonsEnabled) {
-              this._enabled = true
+              this.setEnabled(true)
               return
             }
             try {
@@ -136,7 +142,7 @@ export class CarbonsPlugin extends BaseXMPPPlugin {
               }
               await this.enable()
             } catch (error) {
-              this._enabled = false
+              this.setEnabled(false)
               console.error("Failed to enable Message Carbons:", error)
             }
           }
@@ -145,26 +151,39 @@ export class CarbonsPlugin extends BaseXMPPPlugin {
     }
   }
 
+  private setEnabled(next: boolean): void {
+    if (this._enabled === next) {
+      return
+    }
+    this._enabled = next
+    this.enabledListeners.emit(next)
+  }
+
   get enabled(): boolean {
     return this._enabled
   }
 
   async enable(): Promise<void> {
     await this.connection.sendIq("set", {}, enableCarbon())
-    this._enabled = true
+    this.setEnabled(true)
   }
 
   async disable(): Promise<void> {
     await this.connection.sendIq("set", {}, disableCarbon())
-    this._enabled = false
+    this.setEnabled(false)
   }
 
   onCarbon(callback: (carbon: CarbonMessage) => void): () => void {
     return this.listeners.add(callback)
   }
 
+  onEnabledChange(callback: (enabled: boolean) => void): () => void {
+    return this.enabledListeners.add(callback)
+  }
+
   protected override onDispose(): void {
     this.listeners.clear()
+    this.enabledListeners.clear()
     this._enabled = false
   }
 }

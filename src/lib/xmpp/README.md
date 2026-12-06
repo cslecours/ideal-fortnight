@@ -1,291 +1,171 @@
-# SASL Auth
+# XMPP Module Guide
 
-Supported SASL Mechanisms
-- `PLAIN`
-- `X-OAUTH2`
+All classes, helpers, and types below are exported from the package root (`ideal-fortnight` / `src/lib/index.ts`). Every plugin extends `BaseXMPPPlugin`, supports `dispose()`, and accepts `XMPPPluginAPI` (implemented by `XMPPConnection`).
 
-Not yet supported : `ANONYMOUS`, `SCRAM`
+## Authentication & Stream Setup
 
-## More Information
-For more information on SASL mechanisms, you can refer to the following resources:
-- [RFC 4422 - Simple Authentication and Security Layer (SASL)](https://tools.ietf.org/html/rfc4422)
-- [Wikipedia - Simple Authentication and Security Layer](https://en.wikipedia.org/wiki/Simple_Authentication_and_Security_Layer)
-- [XMPP Standards Foundation - SASL](https://xmpp.org/extensions/xep-0175.html)
-
-# Disco
-
-## XMPP Disco Support
-
-XMPP Disco (Service Discovery) allows XMPP entities to discover information about other XMPP entities. This includes discovering supported features, identities, and items associated with an entity.
-
-### Supported Features
-- Service discovery information queries (`disco#info`)
-- Service discovery items queries (`disco#items`)
-
-### Usage
-To use XMPP Disco in your application, you can utilize the `DiscoPlugin` class provided in the library. Here is an example of how to send disco info and item queries:
+### Supported SASL Mechanisms
+- **SASL 1 (RFC 6120):** `SCRAM-SHA-256`, `SCRAM-SHA-1`, `PLAIN`, `X-OAUTH2`, and `ANONYMOUS` (RFC 4505)
+- **SASL 2 (XEP-0388):** Inline Bind 2 (XEP-0386), inline Stream Management / Carbons / CSI, and FAST token authentication (XEP-0484)
+- **Downgrade & Channel Binding Protection:** XEP-0474 (`d=`/`h=` verification) and XEP-0440 channel-binding parsing
+- **Endpoint Discovery:** XEP-0156 (`/.well-known/host-meta` & `/.well-known/host-meta.json`) via `discoverWebSocketUrl()` or automatically when `url` is omitted in `connect()`
 
 ```ts
-import { DiscoPlugin } from "./disco/discoPlugin"
-import { XMPPConnection } from "./XMPPConnection"
+import { XMPPClient } from "../index"
 
-const connection = new XMPPConnection()
-const disco = new DiscoPlugin(connection)
+const client = new XMPPClient()
 
-disco.sendDiscoInfoQuery("example.com").then((info) => {
-    console.log("Disco Info:", info)
-})
-
-disco.sendDiscoItemQuery("example.com").then((items) => {
-    console.log("Disco Items:", items)
+await client.connect({
+  // Omit `url` to auto-discover via XEP-0156
+  url: "wss://example.com:5443/ws",
+  reconnect: { initialDelayMs: 1_000, maxDelayMs: 30_000 },
+  auth: {
+    domain: "example.com",
+    authcid: "alice",
+    pass: "secret",
+    resource: "web",
+  },
 })
 ```
 
-### More Information
-For more information on XMPP Disco, you can refer to the following resources:
-- [XMPP Standards Foundation - XEP-0030: Service Discovery](https://xmpp.org/extensions/xep-0030.html)
-- [Wikipedia - XMPP Service Discovery](https://en.wikipedia.org/wiki/XMPP_Service_Discovery)
-
-# MUC (Multi-User Chat)
-
-## XMPP MUC Support
-
-XMPP MUC (Multi-User Chat) allows multiple XMPP users to join a chat room and communicate with each other in real-time.
-
-### Supported Features
-- Creating and joining chat rooms
-- Sending and receiving messages in chat rooms
-- Managing chat room configurations and permissions
-
-### Usage
-To use XMPP MUC in your application, you can utilize the `MUCPlugin` class provided in the library. Here is an example of how to join a chat room and send a message:
+For anonymous login (RFC 4505):
 
 ```ts
-import { MUCPlugin } from "./muc/mucPlugin"
-import { XMPPConnection } from "./XMPPConnection"
-
-const connection = new XMPPConnection()
-const muc = new MUCPlugin(connection)
-
-muc.joinRoom("room@example.com", "nickname").then(() => {
-    console.log("Joined the room")
-    muc.sendMessage("room@example.com", "Hello everyone!")
-})
-
-muc.onMessage((message) => {
-    console.log("Received message:", message)
+await client.connect({
+  url: "wss://anon.example.com:5443/ws",
+  auth: { domain: "anon.example.com", anonymous: true },
 })
 ```
 
-### More Information
-For more information on XMPP MUC, you can refer to the following resources:
-- [XMPP Standards Foundation - XEP-0045: Multi-User Chat](https://xmpp.org/extensions/xep-0045.html)
-- [Wikipedia - XMPP Multi-User Chat](https://en.wikipedia.org/wiki/XMPP_Multi-User_Chat)
+## Service Discovery & Entity Capabilities (XEP-0030 / XEP-0115)
 
-
-# Roster
-
-## XMPP Roster Support
-
-XMPP Roster allows users to manage their contact list, including adding, removing, and updating contacts.
-
-### Supported Features
-- Adding contacts to the roster
-- Removing contacts from the roster
-- Updating contact information
-- Retrieving the roster list
-
-### Usage
-To use XMPP Roster in your application, you can utilize the `RosterPlugin` class provided in the library. Here is an example of how to manage the roster:
+`XMPPClient` creates and manages a built-in `DiscoPlugin` at `client.disco`, automatically responding to `disco#info` / `disco#items` queries, tracking peer `<c/>` hashes, and attaching `<c/>` to outgoing available presence.
 
 ```ts
-import { RosterPlugin } from "./roster/rosterPlugin"
-import { XMPPConnection } from "./XMPPConnection"
+const info = await client.disco.sendDiscoInfoQuery("example.com")
+const items = await client.disco.sendDiscoItemQuery("example.com")
 
-const connection = new XMPPConnection()
-const roster = new RosterPlugin(connection)
+// Ref-counted feature registration (returns an idempotent disposer)
+const release = client.disco.registerFeature("urn:example:custom")
+release()
+```
 
-roster.addContact("contact@example.com", "Contact Name").then(() => {
-    console.log("Contact added")
+## Roster & Presence (RFC 6121)
+
+```ts
+import { PresencePlugin, RosterPlugin, XMPPClient } from "../index"
+
+const client = new XMPPClient()
+const roster = client.register("roster", new RosterPlugin(client.connection))
+const presence = client.register("presence", new PresencePlugin(client.connection))
+
+roster.onRosterPush((item, fullRoster, version) => {
+  console.log("Roster push:", item, "ver:", version, "total:", fullRoster.length)
 })
 
-roster.removeContact("contact@example.com").then(() => {
-    console.log("Contact removed")
+presence.onPresence((info) => {
+  console.log("Presence update:", info.from, info.type, info.show)
 })
 
-roster.getRoster().then((contacts) => {
-    console.log("Roster:", contacts)
+const contacts = await roster.getRoster()
+await roster.addContact("bob@example.com", "Bob", ["Friends"])
+roster.requestSubscription("bob@example.com", "Hi Bob!")
+presence.setPresence({ show: "chat", status: "Available" })
+```
+
+## Multi-User Chat (XEP-0045) & PEP Bookmarks (XEP-0402)
+
+```ts
+import { BookmarksPlugin, MucPlugin, PubSubPlugin, XMPPClient } from "../index"
+
+const client = new XMPPClient()
+const pubsub = client.register("pubsub", new PubSubPlugin(client.connection, { disco: client.disco }))
+const muc = client.register("muc", new MucPlugin(client.connection))
+const bookmarks = client.register(
+  "bookmarks",
+  new BookmarksPlugin(pubsub, { disco: client.disco, muc })
+)
+
+muc.onMessage((msg) => {
+  console.log(`[${msg.roomJid}] ${msg.nick}: ${msg.body}`)
+})
+
+await muc.joinRoom("lobby@conference.example.com", "alice")
+muc.sendGroupchatMessage("lobby@conference.example.com", "Hello room!")
+
+await bookmarks.setBookmark({
+  jid: "lobby@conference.example.com",
+  name: "Lobby",
+  nick: "alice",
+  autojoin: true,
 })
 ```
 
-### More Information
-For more information on XMPP Roster, you can refer to the following resources:
-- [XMPP Standards Foundation - XEP-0045: Roster](https://xmpp.org/extensions/xep-0045.html)
-- [Wikipedia - XMPP Roster](https://en.wikipedia.org/wiki/XMPP_Roster)
-
-# Stream Management
-
-## XMPP Stream Management Support
-
-XMPP Stream Management (XEP-0198) provides a mechanism for managing and resuming XMPP streams, ensuring reliable delivery of stanzas.
-
-### Supported Features
-- Stream resumption
-- Acknowledgment of stanzas
-- Handling of stream errors
-
-### Usage
-To use XMPP Stream Management in your application, you can utilize the `StreamManagementPlugin` class provided in the library. Here is an example of how to enable stream management and handle stream resumption:
+## Stream Management (XEP-0198) & Message Carbons (XEP-0280)
 
 ```ts
-import { StreamManagementPlugin } from "./streamManagement/streamManagementPlugin"
-import { XMPPConnection } from "./XMPPConnection"
+import { CarbonsPlugin, StreamManagementPlugin, XMPPClient } from "../index"
 
-const connection = new XMPPConnection()
-const streamManagement = new StreamManagementPlugin(connection)
+const client = new XMPPClient()
+const sm = client.register(
+  "sm",
+  new StreamManagementPlugin(client.connection, {
+    resume: true,
+    onResumed: ({ previd, h, replayedCount }) => {
+      console.log(`Resumed ${previd} at h=${h}, replayed ${replayedCount}`)
+    },
+  })
+)
 
-streamManagement.enable().then(() => {
-    console.log("Stream Management enabled")
-})
-
-connection.onStreamResumed(() => {
-    console.log("Stream resumed")
-})
-
-connection.onStreamError((error) => {
-    console.error("Stream error:", error)
-})
+const carbons = client.register(
+  "carbons",
+  new CarbonsPlugin(client.connection, {
+    disco: client.disco,
+    onCarbon: (carbon) => console.log("Carbon:", carbon.direction, carbon.body),
+    onEnabledChange: (enabled) => console.log("Carbons enabled:", enabled),
+  })
+)
 ```
 
-### More Information
-For more information on XMPP Stream Management, you can refer to the following resources:
-- [XMPP Standards Foundation - XEP-0198: Stream Management](https://xmpp.org/extensions/xep-0198.html)
-- [Wikipedia - XMPP Stream Management](https://en.wikipedia.org/wiki/XMPP_Stream_Management)
-
-# Carbons
-
-## XMPP Carbons Support
-
-XMPP Carbons (XEP-0280) allows message synchronization across multiple clients of the same user, ensuring that all clients receive the same messages.
-
-### Supported Features
-- Sending carbons-enabled messages
-- Receiving carbons-enabled messages
-- Synchronizing messages across multiple clients
-
-### Usage
-To use XMPP Carbons in your application, you can utilize the `CarbonsPlugin` class provided in the library. Here is an example of how to enable carbons and handle incoming carbon messages:
+## PubSub / PEP (XEP-0060 / XEP-0163)
 
 ```ts
-import { CarbonsPlugin } from "./carbons/carbonsPlugin"
-import { XMPPConnection } from "./XMPPConnection"
+import { createElement, PubSubPlugin, XMPPClient } from "../index"
 
-const connection = new XMPPConnection()
-const carbons = new CarbonsPlugin(connection)
+const client = new XMPPClient()
+const pubsub = client.register("pubsub", new PubSubPlugin(client.connection, { disco: client.disco }))
 
-carbons.enable().then(() => {
-    console.log("Carbons enabled")
+pubsub.onEvent("urn:example:news", (event) => {
+  console.log("PubSub event:", event.type, event.items)
 })
 
-carbons.onCarbonReceived((carbon) => {
-    console.log("Received carbon message:", carbon)
-})
+await pubsub.createNode("urn:example:news")
+await pubsub.publish("urn:example:news", "item-1", createElement("entry", {}, "Hello, PubSub!"))
+const items = await pubsub.getItems("urn:example:news")
 ```
 
-### More Information
-For more information on XMPP Carbons, you can refer to the following resources:
-- [XMPP Standards Foundation - XEP-0280: Message Carbons](https://xmpp.org/extensions/xep-0280.html)
-- [Wikipedia - XMPP Message Carbons](https://en.wikipedia.org/wiki/XMPP_Message_Carbons)
-
-# PubSub
-
-## XMPP PubSub Support
-
-XMPP PubSub (Publish-Subscribe) allows XMPP entities to publish information to nodes and subscribe to receive updates from those nodes.
-
-### Supported Features
-- Creating and deleting nodes
-- Publishing items to nodes
-- Subscribing and unsubscribing from nodes
-- Receiving notifications of published items
-
-### Usage
-To use XMPP PubSub in your application, you can utilize the `PubSubPlugin` class provided in the library. Here is an example of how to create a node, publish an item, and subscribe to a node:
+## Message Archive Management (XEP-0313)
 
 ```ts
-import { PubSubPlugin } from "./pubsub/pubSubPlugin"
-import { XMPPConnection } from "./XMPPConnection"
+import { MessageArchiveManagementPlugin, XMPPClient } from "../index"
 
-const connection = new XMPPConnection()
-const pubsub = new PubSubPlugin(connection)
+const client = new XMPPClient()
+const mam = client.register("mam", new MessageArchiveManagementPlugin(client.connection))
 
-pubsub.createNode("exampleNode").then(() => {
-    console.log("Node created")
-    return pubsub.publishItem("exampleNode", { content: "Hello, PubSub!" })
-}).then(() => {
-    console.log("Item published")
-    return pubsub.subscribe("exampleNode")
-}).then(() => {
-    console.log("Subscribed to node")
-})
+const page = await mam.query({ with: "bob@example.com", max: 50 })
+console.log("Archived messages:", page.messages)
 
-pubsub.onItemPublished((item) => {
-    console.log("Received published item:", item)
-})
+const prevParams = page.previousPageParams()
+if (prevParams) {
+  const olderPage = await mam.query(prevParams)
+  console.log("Older messages:", olderPage.messages)
+}
 ```
 
-### More Information
-For more information on XMPP PubSub, you can refer to the following resources:
-- [XMPP Standards Foundation - XEP-0060: Publish-Subscribe](https://xmpp.org/extensions/xep-0060.html)
-- [Wikipedia - XMPP Publish-Subscribe](https://en.wikipedia.org/wiki/XMPP_PubSub)
+## Additional Plugins & Extensions
 
-# Message Archive Management (MAM)
-
-## XMPP MAM Support
-
-XMPP Message Archive Management (XEP-0313) allows for the archiving and retrieval of messages on the server, enabling users to access their message history.
-
-### Supported Features
-- Archiving messages
-- Retrieving archived messages
-- Filtering archived messages by various criteria
-
-### Usage
-To use XMPP MAM in your application, you can utilize the `MAMPlugin` class provided in the library. Here is an example of how to archive messages and retrieve archived messages:
-
-```ts
-import { MAMPlugin } from "./mam/mamPlugin"
-import { XMPPConnection } from "./XMPPConnection"
-
-const connection = new XMPPConnection()
-const mam = new MAMPlugin(connection)
-
-mam.archiveMessage("contact@example.com", "Hello, this is a test message").then(() => {
-    console.log("Message archived")
-})
-
-mam.retrieveArchivedMessages("contact@example.com").then((messages) => {
-    console.log("Archived messages:", messages)
-})
-```
-
-### More Information
-For more information on XMPP MAM, you can refer to the following resources:
-- [XMPP Standards Foundation - XEP-0313: Message Archive Management](https://xmpp.org/extensions/xep-0313.html)
-- [Wikipedia - XMPP Message Archive Management](https://en.wikipedia.org/wiki/XMPP_Message_Archive_Management)
-
-# Roadmap
-
-While this library already supports a wide range of XMPP features, there are still some areas for future development and improvement:
-
-- **ANONYMOUS and SCRAM SASL Mechanisms**: Adding support for additional SASL mechanisms like ANONYMOUS and SCRAM to enhance authentication options.
-- **Advanced MUC Features**: Implementing more advanced features for multi-user chat, such as room administration and moderation tools.
-- **Enhanced PubSub Capabilities**: Expanding the publish-subscribe functionality to support more complex use cases and configurations.
-- **Improved Error Handling**: Enhancing error handling and reporting mechanisms to provide better feedback and debugging information.
-- **Performance Optimization**: Continuously optimizing the performance of the library to handle larger volumes of data and more concurrent connections.
-- **Documentation and Examples**: Adding more detailed documentation and usage examples to help developers get started quickly and understand advanced use cases.
-
-By addressing these areas, we aim to make this XMPP client library even more robust and versatile for a wide range of applications.
-
-Stay tuned for updates and new features!
-
+- **Liveness & Hygiene:** `PingPlugin` (XEP-0199), `ClientStatePlugin` (XEP-0352), `BlockingPlugin` (XEP-0191)
+- **Profiles & Files:** `AvatarPlugin` (XEP-0084), `VCardPlugin` (XEP-0054), `HttpUploadPlugin` (XEP-0363 + XEP-0066 OOB)
+- **Messaging UX:** `ChatStatesPlugin` (XEP-0085), `ChatMarkersPlugin` (XEP-0333 + XEP-0184), `stanzaIds` (XEP-0359), `hints` (XEP-0334), `messageCorrection` (XEP-0308), `reactions` (XEP-0444), `replies` (XEP-0461 + XEP-0428), `retraction` (XEP-0424)
+- **End-to-End Encryption:** `OmemoPlugin` (XEP-0384 OMEMO 2 + XEP-0420 SCE + XEP-0380 EME)
+- **References:** [RFC 6120](https://datatracker.ietf.org/doc/html/rfc6120), [RFC 6121](https://datatracker.ietf.org/doc/html/rfc6121), [RFC 7395](https://datatracker.ietf.org/doc/html/rfc7395), [XMPP Extensions](https://xmpp.org/extensions/)

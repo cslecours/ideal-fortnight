@@ -5,6 +5,11 @@ set -eu
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$SCRIPT_DIR/database"
 
+if [ ! -d "$SCRIPT_DIR/.certs" ]; then
+  echo "Error: '$SCRIPT_DIR/.certs' not found. Run ./ejabberd-local/make-certs.sh first." >&2
+  exit 1
+fi
+
 RUNTIME="${1:-${CONTAINER_RUNTIME:-}}"
 if [ -z "$RUNTIME" ]; then
   if command -v container >/dev/null 2>&1; then
@@ -58,7 +63,8 @@ run_container --rm --name ejabberd -it \
   -v "$SCRIPT_DIR/.certs:/opt/ejabberd/ideal-fortnight.example" \
   -v "$SCRIPT_DIR/database:/opt/ejabberd/database" \
   -p 5222:5222 \
+  -p 5223:5223 \
+  -p 5280:5280 \
   -p 5443:5443 \
-  -p 1883:1883 \
   ghcr.io/processone/ejabberd live
 

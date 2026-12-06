@@ -373,7 +373,7 @@ export class MucOccupantsPanel extends LitElement {
                 >
                   <input
                     type="text"
-                    placeholder="bob@domain.example"
+                    placeholder="bob@ideal-fortnight.example"
                     .value=${this.inviteJid}
                     @input=${(e: Event) => {
                       this.inviteJid = (e.target as HTMLInputElement).value

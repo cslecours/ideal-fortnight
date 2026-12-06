@@ -19,7 +19,6 @@ import {
   chatStateElement,
   createElement,
   type DiscoItem,
-  DiscoPlugin,
   fallbackElement,
   getBareJidFromJid,
   getNodeFromJid,
@@ -57,7 +56,7 @@ import {
   StreamManagementPlugin,
   storeHint,
   type UploadServiceInfo,
-  XMPPConnection,
+  XMPPClient,
   XMPPConnectionState,
   type XmlElement,
 } from "../../lib/index"
@@ -172,7 +171,8 @@ async function prepareAvatarImage(file: File): Promise<{ bytes: Uint8Array; mime
 export class AppComponent extends LitElement {
   static styles = unsafeCSS(styles)
 
-  connection = new XMPPConnection()
+  client = new XMPPClient()
+  connection = this.client.connection
   authData?: AuthProfile
 
   // Core UI state
@@ -254,96 +254,123 @@ export class AppComponent extends LitElement {
   private highlightTimer?: ReturnType<typeof setTimeout>
   private bannerTimer?: ReturnType<typeof setTimeout>
 
-  // Plugins
-  streamManagementPlugin = new StreamManagementPlugin(this.connection, {
-    requestAckThreshold: 5,
-    onResumed: ({ previd, h, replayedCount }) => {
-      this.smSummary = { ...this.smSummary, resumedCount: this.smSummary.resumedCount + 1 }
-      this.showToast(`Stream resumed (${previd}) at h=${h}, replayed ${replayedCount}`)
-    },
-    onStateChange: () => {
-      this.syncSmSummary()
-    },
-  })
-  discoPlugin = new DiscoPlugin(this.connection)
-  rosterPlugin = new RosterPlugin(this.connection, loadCachedRoster())
-  presencePlugin = new PresencePlugin(this.connection)
-  carbonsPlugin = new CarbonsPlugin(this.connection, {
-    disco: this.discoPlugin,
-    onCarbon: (carbon) => this.handleCarbonMessage(carbon),
-  })
-  mamPlugin = new MessageArchiveManagementPlugin(this.connection)
-  pingPlugin = new PingPlugin(this.connection, {
-    disco: this.discoPlugin,
-    intervalMs: 60_000,
-    onPing: (rtt) => {
-      this.lastPingRtt = rtt
-      this.keepaliveRunning = this.pingPlugin.isKeepaliveRunning
-      this.recordPing(this.connection.context.domain ?? "server", rtt)
-    },
-    onTimeout: (missed) => {
-      this.showError(`Ping keepalive timed out (${missed} missed)`)
-    },
-  })
-  clientStatePlugin = new ClientStatePlugin(this.connection)
-  blockingPlugin = new BlockingPlugin(this.connection, {
-    disco: this.discoPlugin,
-    onBlocklistChange: (event) => {
-      this.blocklist = event.blocklist
-      this.showToast(`Blocklist updated (${event.action})`)
-    },
-  })
-  pubsubPlugin = new PubSubPlugin(this.connection, { disco: this.discoPlugin })
-  mucPlugin = new MucPlugin(this.connection)
-  bookmarksPlugin = new BookmarksPlugin(this.pubsubPlugin, {
-    disco: this.discoPlugin,
-    muc: this.mucPlugin,
-    onBookmarksChange: (event) => {
-      this.bookmarks = event.bookmarks
-    },
-  })
-  avatarPlugin = new AvatarPlugin(this.pubsubPlugin, {
-    disco: this.discoPlugin,
-    onAvatarMetadata: (event) => {
-      void this.handleAvatarMetadata(event)
-    },
-  })
-  httpUploadPlugin = new HttpUploadPlugin(this.connection, { disco: this.discoPlugin })
-  chatMarkersPlugin = new ChatMarkersPlugin(this.connection, {
-    disco: this.discoPlugin,
-    autoSendReceipts: true,
-    onMarker: (event) => {
-      const peerBare = getBareJidFromJid(event.from)
-      const key = conversationKey("chat", peerBare)
-      const list = this.messagesByConv.get(key)
-      if (!list) return
-      const status = event.type === "received" ? "delivered" : event.type
-      const updated = applyDeliveryStatus(list, event.messageId, status)
-      if (updated !== list) {
-        this.setConversationMessages(key, updated)
-      }
-    },
-    onReceipt: (event) => {
-      const peerBare = getBareJidFromJid(event.from)
-      const key = conversationKey("chat", peerBare)
-      const list = this.messagesByConv.get(key)
-      if (!list) return
-      const updated = applyDeliveryStatus(list, event.messageId, "delivered")
-      if (updated !== list) {
-        this.setConversationMessages(key, updated)
-      }
-    },
-  })
-  chatStatesPlugin = new ChatStatesPlugin(this.connection, {
-    disco: this.discoPlugin,
-    onChatState: (event) => {
-      if (event.type === "groupchat") return
-      const peerBare = getBareJidFromJid(event.from)
-      const next = new Map(this.peerChatStates)
-      next.set(peerBare, event.state)
-      this.peerChatStates = next
-    },
-  })
+  // Plugins (registered with XMPPClient for unified lifecycle teardown)
+  discoPlugin = this.client.disco
+  streamManagementPlugin = this.client.register(
+    "stream-management",
+    new StreamManagementPlugin(this.connection, {
+      requestAckThreshold: 5,
+      onResumed: ({ previd, h, replayedCount }) => {
+        this.smSummary = { ...this.smSummary, resumedCount: this.smSummary.resumedCount + 1 }
+        this.showToast(`Stream resumed (${previd}) at h=${h}, replayed ${replayedCount}`)
+      },
+      onStateChange: () => {
+        this.syncSmSummary()
+      },
+    })
+  )
+  rosterPlugin = this.client.register("roster", new RosterPlugin(this.connection, loadCachedRoster()))
+  presencePlugin = this.client.register("presence", new PresencePlugin(this.connection))
+  carbonsPlugin = this.client.register(
+    "carbons",
+    new CarbonsPlugin(this.connection, {
+      disco: this.discoPlugin,
+      onCarbon: (carbon) => this.handleCarbonMessage(carbon),
+      onEnabledChange: (enabled) => {
+        this.carbonsEnabled = enabled
+      },
+    })
+  )
+  mamPlugin = this.client.register("mam", new MessageArchiveManagementPlugin(this.connection))
+  pingPlugin = this.client.register(
+    "ping",
+    new PingPlugin(this.connection, {
+      disco: this.discoPlugin,
+      intervalMs: 60_000,
+      onPing: (rtt) => {
+        this.lastPingRtt = rtt
+        this.keepaliveRunning = this.pingPlugin.isKeepaliveRunning
+        this.recordPing(this.connection.context.domain ?? "server", rtt)
+      },
+      onTimeout: (missed) => {
+        this.showError(`Ping keepalive timed out (${missed} missed)`)
+      },
+    })
+  )
+  clientStatePlugin = this.client.register("csi", new ClientStatePlugin(this.connection))
+  blockingPlugin = this.client.register(
+    "blocking",
+    new BlockingPlugin(this.connection, {
+      disco: this.discoPlugin,
+      onBlocklistChange: (event) => {
+        this.blocklist = event.blocklist
+        this.showToast(`Blocklist updated (${event.action})`)
+      },
+    })
+  )
+  pubsubPlugin = this.client.register("pubsub", new PubSubPlugin(this.connection, { disco: this.discoPlugin }))
+  mucPlugin = this.client.register("muc", new MucPlugin(this.connection))
+  bookmarksPlugin = this.client.register(
+    "bookmarks",
+    new BookmarksPlugin(this.pubsubPlugin, {
+      disco: this.discoPlugin,
+      muc: this.mucPlugin,
+      onBookmarksChange: (event) => {
+        this.bookmarks = event.bookmarks
+      },
+    })
+  )
+  avatarPlugin = this.client.register(
+    "avatar",
+    new AvatarPlugin(this.pubsubPlugin, {
+      disco: this.discoPlugin,
+      onAvatarMetadata: (event) => {
+        void this.handleAvatarMetadata(event)
+      },
+    })
+  )
+  httpUploadPlugin = this.client.register("http-upload", new HttpUploadPlugin(this.connection, { disco: this.discoPlugin }))
+  chatMarkersPlugin = this.client.register(
+    "chat-markers",
+    new ChatMarkersPlugin(this.connection, {
+      disco: this.discoPlugin,
+      autoSendReceipts: true,
+      onMarker: (event) => {
+        const peerBare = getBareJidFromJid(event.from)
+        const key = conversationKey("chat", peerBare)
+        const list = this.messagesByConv.get(key)
+        if (!list) return
+        const status = event.type === "received" ? "delivered" : event.type
+        const updated = applyDeliveryStatus(list, event.messageId, status)
+        if (updated !== list) {
+          this.setConversationMessages(key, updated)
+        }
+      },
+      onReceipt: (event) => {
+        const peerBare = getBareJidFromJid(event.from)
+        const key = conversationKey("chat", peerBare)
+        const list = this.messagesByConv.get(key)
+        if (!list) return
+        const updated = applyDeliveryStatus(list, event.messageId, "delivered")
+        if (updated !== list) {
+          this.setConversationMessages(key, updated)
+        }
+      },
+    })
+  )
+  chatStatesPlugin = this.client.register(
+    "chat-states",
+    new ChatStatesPlugin(this.connection, {
+      disco: this.discoPlugin,
+      onChatState: (event) => {
+        if (event.type === "groupchat") return
+        const peerBare = getBareJidFromJid(event.from)
+        const next = new Map(this.peerChatStates)
+        next.set(peerBare, event.state)
+        this.peerChatStates = next
+      },
+    })
+  )
 
   private get ownBareJid(): string {
     return this.connection.jid ? getBareJidFromJid(this.connection.jid) : getBareJidFromJid(this.authData?.user ?? "")
@@ -386,23 +413,7 @@ export class AppComponent extends LitElement {
       cleanup()
     }
     this.cleanups = []
-    this.chatStatesPlugin.dispose()
-    this.chatMarkersPlugin.dispose()
-    this.httpUploadPlugin.dispose()
-    this.avatarPlugin.dispose()
-    this.bookmarksPlugin.dispose()
-    this.mucPlugin.dispose()
-    this.pubsubPlugin.dispose()
-    this.blockingPlugin.dispose()
-    this.clientStatePlugin.dispose()
-    this.pingPlugin.dispose()
-    this.mamPlugin.dispose()
-    this.carbonsPlugin.dispose()
-    this.presencePlugin.dispose()
-    this.rosterPlugin.dispose()
-    this.streamManagementPlugin.dispose()
-    this.discoPlugin.dispose()
-    void this.connection.disconnect().finally(() => this.connection.unsubscribe())
+    void this.client.dispose()
   }
 
   private setupListeners() {
@@ -598,10 +609,7 @@ export class AppComponent extends LitElement {
       this.presencePlugin.setPresence({ show: "chat", status: this.statusText || undefined })
     })
 
-    // Sync Carbons UI badge shortly after CarbonsPlugin auto-enables
-    setTimeout(() => {
-      this.carbonsEnabled = this.carbonsPlugin.enabled
-    }, 600)
+    this.carbonsEnabled = this.carbonsPlugin.enabled
 
     // Fetch Roster
     try {
@@ -789,20 +797,23 @@ export class AppComponent extends LitElement {
   }
 
   async attemptConnection() {
-    if (this.authData?.user && this.authData?.password && this.authData?.url) {
+    if (this.authData?.user) {
       this.bannerMessage = ""
       const { local, bare, domain, resource } = parseJid(this.authData.user)
       const resourcePrefix = this.authData.resource || resource || "testjig"
+      const password = this.authData.password.trim()
+      const anonymous = !local && !password
       try {
-        await this.connection.connect({
-          url: this.authData.url,
+        await this.client.connect({
+          url: this.authData.url || undefined,
           reconnect: { initialDelayMs: 1_000, maxDelayMs: 30_000 },
           auth: {
             authcid: local ?? "",
             authzid: bare,
             domain,
             resource: `${resourcePrefix}-${crypto.randomUUID().slice(0, 6)}`,
-            pass: this.authData.password.trim(),
+            pass: password,
+            ...(anonymous ? { anonymous: true } : {}),
           },
         })
       } catch (err) {

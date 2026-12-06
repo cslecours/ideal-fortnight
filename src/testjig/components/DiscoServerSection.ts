@@ -311,7 +311,7 @@ export class DiscoServerSection extends LitElement {
         <form class="query-form" @submit=${this.queryCustomJid}>
           <input
             type="text"
-            placeholder="Query any JID (e.g. conference.example)"
+            placeholder="Query any JID (e.g. conference.ideal-fortnight.example)"
             .value=${this.customJid}
             @input=${(e: Event) => {
               this.customJid = (e.target as HTMLInputElement).value

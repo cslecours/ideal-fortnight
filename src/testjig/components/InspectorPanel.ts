@@ -644,7 +644,7 @@ export class InspectorPanel extends LitElement {
               class="mono"
               style="flex:1;"
               type="text"
-              placeholder="spammer@domain.example"
+              placeholder="spammer@ideal-fortnight.example"
               .value=${this.blockInput}
               @input=${(e: Event) => {
                 this.blockInput = (e.target as HTMLInputElement).value

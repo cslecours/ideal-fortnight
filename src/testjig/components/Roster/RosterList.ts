@@ -5,9 +5,6 @@ import "./RosterItem"
 
 @customElement("roster-list")
 export class RosterList extends LitElement {
-  @property({ attribute: false }) roster: RosterContactView[] = []
-  @property({ type: String }) selectedJid = ""
-
   static styles = css`
     :host {
       display: flex;
@@ -22,6 +19,9 @@ export class RosterList extends LitElement {
     }
   `
 
+  @property({ attribute: false }) roster: RosterContactView[] = []
+  @property({ type: String }) selectedJid = ""
+
   render() {
     if (this.roster.length === 0) {
       return html`<div class="empty">No contacts yet</div>`
@@ -30,7 +30,8 @@ export class RosterList extends LitElement {
       ${this.roster.map(
         (item) => html`
           <roster-item
-            @click=${() => this.dispatchEvent(new CustomEvent<string>("selected", { detail: item.jid }))}
+            @click=${() =>
+              this.dispatchEvent(new CustomEvent<string>("selected", { detail: item.jid, bubbles: true, composed: true }))}
             ?selected=${this.selectedJid === item.jid}
             .jid=${item.jid}
             .name=${item.name || item.jid}

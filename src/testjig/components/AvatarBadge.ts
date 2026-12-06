@@ -41,7 +41,7 @@ export class AvatarBadge extends LitElement {
       justify-content: center;
       font-weight: 600;
       font-size: calc(var(--avatar-size, 34px) * 0.38);
-      color: #fff;
+      color: var(--accent-text);
       overflow: hidden;
       letter-spacing: 0.02em;
     }

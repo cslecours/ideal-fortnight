@@ -221,12 +221,11 @@ export class AuthForm extends LitElement {
 
       <form @submit=${this.handleSubmit}>
         <div class="field">
-          <label for="xmpp-url">WebSocket URL</label>
+          <label for="xmpp-url">WebSocket URL (optional — XEP-0156 auto-discovery)</label>
           <input
             id="xmpp-url"
             class="mono"
             type="url"
-            required
             placeholder=${LOCAL_DEV_URL}
             .value=${this.url}
             @input=${(e: Event) => {
@@ -256,12 +255,11 @@ export class AuthForm extends LitElement {
         </div>
 
         <div class="field">
-          <label for="xmpp-password">Password</label>
+          <label for="xmpp-password">Password (leave blank for SASL ANONYMOUS)</label>
           <div class="input-row">
             <input
               id="xmpp-password"
               type=${this.showPassword ? "text" : "password"}
-              required
               placeholder="Password"
               .value=${this.password}
               @input=${(e: Event) => {

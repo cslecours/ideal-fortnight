@@ -35,7 +35,7 @@ export {
   type ScramMechanism,
   type ScramSession,
 } from "./xmpp/auth/scram"
-export { authResponseStanza, authStanza, bindStanza, closeStanza, openStanza } from "./xmpp/auth/XmlAuthMessages"
+export { authResponseStanza, authStanza, bindStanza, closeStanza, openStanza } from "./xmpp/auth/xmlAuthMessages"
 export {
   buildCapabilities,
   type Capabilities,
@@ -54,7 +54,7 @@ export {
   discoItemsQueryStanza,
   discoItemsResultStanza,
 } from "./xmpp/disco/discoElements"
-export { DiscoPlugin, type DiscoPluginOptions, type PeerCapsInfo } from "./xmpp/disco/discoPlugin"
+export { DiscoPlugin, type DiscoPluginOptions, type PeerCapsInfo } from "./xmpp/disco/DiscoPlugin"
 export { fromDiscoResult } from "./xmpp/disco/discoResult"
 export {
   ALT_CONNECTION_REL,
@@ -65,7 +65,7 @@ export {
   discoverWebSocketUrl,
   parseHostMetaJson,
   parseHostMetaXml,
-} from "./xmpp/discovery/altConnections"
+} from "./xmpp/stream/altConnections"
 export {
   buildDataForm,
   buildSubmitForm,
@@ -218,7 +218,7 @@ export {
   parseCarbonMessage,
   privateCarbonHint,
   withCarbons,
-} from "./xmpp/plugins/Carbon"
+} from "./xmpp/plugins/CarbonsPlugin"
 export {
   type ChatMarkerEvent,
   ChatMarkersPlugin,
@@ -241,7 +241,7 @@ export {
   type ChatStatesPluginOptions,
   chatStateElement,
   parseChatState,
-} from "./xmpp/plugins/ChatStates"
+} from "./xmpp/plugins/ChatStatesPlugin"
 export {
   type ClientState,
   ClientStatePlugin,
@@ -269,7 +269,7 @@ export {
   parseMamResult,
   type QueryOptions,
   type QueryResult,
-} from "./xmpp/plugins/MessageArchive"
+} from "./xmpp/plugins/MessageArchiveManagementPlugin"
 export { PingPlugin, type PingPluginOptions, pingElement } from "./xmpp/plugins/PingPlugin"
 export {
   incrementHandledCount,
@@ -282,7 +282,7 @@ export {
   StreamManagementPlugin,
   type StreamManagementPluginOptions,
   withStreamManagement,
-} from "./xmpp/plugins/StreamManagement"
+} from "./xmpp/plugins/StreamManagementPlugin"
 export {
   buildVCardElement,
   parseVCard,
@@ -299,7 +299,7 @@ export {
   type PresenceShow,
   type PresenceType,
   parsePresence,
-} from "./xmpp/presence/PresencePlugin"
+} from "./xmpp/plugins/PresencePlugin"
 export {
   type PubSubEvent,
   type PubSubEventType,
@@ -310,7 +310,7 @@ export {
   type PubSubPluginOptions,
   parsePubSubEvents,
   parsePubSubItem,
-} from "./xmpp/pubsub/PubSubPlugin"
+} from "./xmpp/plugins/PubSubPlugin"
 export {
   parseRosterItem,
   Roster,

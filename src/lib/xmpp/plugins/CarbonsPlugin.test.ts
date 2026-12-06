@@ -5,7 +5,7 @@ import { ConnectionStatus } from "../../websocket/websocket.models"
 import { parseXml } from "../../xml/parseXml"
 import { render } from "../../xml/render"
 import { XMPPConnection } from "../XMPPConnection"
-import { CarbonsPlugin, disableCarbon, enableCarbon, parseCarbonMessage, privateCarbonHint } from "./Carbon"
+import { CarbonsPlugin, disableCarbon, enableCarbon, parseCarbonMessage, privateCarbonHint } from "./CarbonsPlugin"
 
 class FakeWebsocket {
   private _status$ = new BehaviorSubject<ConnectionStatus>(ConnectionStatus.Open)

@@ -6,10 +6,10 @@ import { parseXml } from "../../xml/parseXml"
 import { render } from "../../xml/render"
 import { buildCapabilities, toVerHash } from "../disco/caps/capabilities"
 import { capabilitiesCache } from "../disco/caps/capabilitiesCache"
-import { DiscoPlugin } from "../disco/discoPlugin"
+import { DiscoPlugin } from "../disco/DiscoPlugin"
 import { Namespaces } from "../namespaces"
 import { XMPPConnection } from "../XMPPConnection"
-import { ChatStatesPlugin, chatStateElement, parseChatState } from "./ChatStates"
+import { ChatStatesPlugin, chatStateElement, parseChatState } from "./ChatStatesPlugin"
 
 class FakeWebsocket {
   private _status$ = new BehaviorSubject<ConnectionStatus>(ConnectionStatus.Open)

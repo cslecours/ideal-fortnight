@@ -10,7 +10,7 @@ import { buildSubmitForm, type DataForm, parseDataForms } from "../extensions/da
 import { type DelayInfo, parseDelay } from "../extensions/delay"
 import { parseJid } from "../jid"
 import { Namespaces } from "../namespaces"
-import { type PresenceShow, parsePresence } from "../presence/PresencePlugin"
+import { type PresenceShow, parsePresence } from "../plugins/PresencePlugin"
 import { presenceStanza, queryStanzaPart } from "../stanza"
 import type { XMPPPluginAPI } from "../XMPP.api"
 import { XMPPConnectionState } from "../XMPPConnection"

@@ -2,10 +2,10 @@ import { createElement as h } from "../../xml/createElement"
 import { isElement } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
 import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
-import type { DiscoPlugin } from "../disco/discoPlugin"
+import type { DiscoPlugin } from "../disco/DiscoPlugin"
 import { getBareJidFromJid, getNodeFromJid } from "../jid"
 import { Namespaces } from "../namespaces"
-import type { PubSubFormValues, PubSubItem, PubSubPlugin } from "../pubsub/PubSubPlugin"
+import type { PubSubFormValues, PubSubItem, PubSubPlugin } from "../plugins/PubSubPlugin"
 import type { MucPlugin, MucRoomState } from "./MucPlugin"
 
 // XEP-0402: PEP Native Bookmarks — https://xmpp.org/extensions/xep-0402.html

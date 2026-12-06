@@ -4,7 +4,7 @@ import { render } from "../../xml/render"
 import type { XmlElement } from "../../xml/xmlElement"
 import type { XMPPConnection } from "../XMPPConnection"
 import { StanzaError } from "../xmpp.errors"
-import { MessageArchiveManagementPlugin } from "./MessageArchive"
+import { MessageArchiveManagementPlugin } from "./MessageArchiveManagementPlugin"
 
 function createMockConnection(jid = "alice@example.com/web") {
   let sentStanza: XmlElement | undefined

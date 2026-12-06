@@ -2,7 +2,7 @@ import { createElement as h } from "../../xml/createElement"
 import { isElement } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
 import { BaseXMPPPlugin } from "../BasePlugin"
-import type { DiscoPlugin } from "../disco/discoPlugin"
+import type { DiscoPlugin } from "../disco/DiscoPlugin"
 import { Namespaces } from "../namespaces"
 import type { XMPPPluginAPI } from "../XMPP.api"
 

@@ -6,7 +6,7 @@ import { SASLError } from "../xmpp.errors"
 import type { AuthData } from "./auth.models"
 import { anonymousAuthChallenge, plainAuthChallenge, xOauth2Challenge } from "./sasl"
 import { createScramSession, type ScramDowngradeProtectionOptions, type ScramMechanism } from "./scram"
-import { authResponseStanza, authStanza } from "./XmlAuthMessages"
+import { authResponseStanza, authStanza } from "./xmlAuthMessages"
 
 const MECHANISM_PREFERENCE = ["SCRAM-SHA-256", "SCRAM-SHA-1", "PLAIN", "X-OAUTH2"] as const
 

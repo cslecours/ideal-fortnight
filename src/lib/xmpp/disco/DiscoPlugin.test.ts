@@ -8,7 +8,7 @@ import { Namespaces } from "../namespaces"
 import { XMPPConnection } from "../XMPPConnection"
 import { toVerHash } from "./caps/capabilities"
 import { capabilitiesCache } from "./caps/capabilitiesCache"
-import { DiscoPlugin } from "./discoPlugin"
+import { DiscoPlugin } from "./DiscoPlugin"
 import { fromDiscoResult } from "./discoResult"
 
 class FakeWebsocket {

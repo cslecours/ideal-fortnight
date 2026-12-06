@@ -15,7 +15,7 @@ import {
   SM_NAMESPACE,
   StreamManagementPlugin,
   withStreamManagement,
-} from "./StreamManagement"
+} from "./StreamManagementPlugin"
 
 class FakeWebsocket {
   private _status$ = new BehaviorSubject<ConnectionStatus>(ConnectionStatus.Closed)

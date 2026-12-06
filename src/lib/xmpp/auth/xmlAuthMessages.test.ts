@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { render } from "../../xml/render"
-import { authResponseStanza, bindStanza } from "./XmlAuthMessages"
+import { authResponseStanza, bindStanza } from "./xmlAuthMessages"
 
 describe("stanza", () => {
   it("creates auth response stanza", () => {

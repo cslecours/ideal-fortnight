@@ -1,4 +1,4 @@
-import type { DiscoPlugin } from "./disco/discoPlugin"
+import type { DiscoPlugin } from "./disco/DiscoPlugin"
 
 export type Unsubscribe = () => void
 

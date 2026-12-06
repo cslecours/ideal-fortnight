@@ -1,7 +1,6 @@
-import { BehaviorSubject, Subject } from "rxjs"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { FakeWebsocket } from "../../../test/FakeWebsocket"
 import type { Websocket } from "../../websocket/websocket"
-import { ConnectionStatus } from "../../websocket/websocket.models"
 import { parseXml } from "../../xml/parseXml"
 import { render } from "../../xml/render"
 import { DiscoPlugin } from "../disco/DiscoPlugin"
@@ -9,44 +8,6 @@ import { Namespaces } from "../namespaces"
 import { XMPPConnection } from "../XMPPConnection"
 import { StanzaError } from "../xmpp.errors"
 import { PingPlugin, pingElement } from "./PingPlugin"
-
-class FakeWebsocket {
-  private _status$ = new BehaviorSubject<ConnectionStatus>(ConnectionStatus.Open)
-  private _message$ = new Subject<string>()
-  public sent: string[] = []
-  public closedCount = 0
-
-  get connectionStatus$() {
-    return this._status$.asObservable()
-  }
-
-  get message$() {
-    return this._message$.asObservable()
-  }
-
-  get isOpen() {
-    return this._status$.value === ConnectionStatus.Open
-  }
-
-  connect() {
-    this._status$.next(ConnectionStatus.Open)
-  }
-
-  send(data: string) {
-    this.sent.push(data)
-  }
-
-  close() {
-    this.closedCount++
-    if (this._status$.value !== ConnectionStatus.Closed) {
-      this._status$.next(ConnectionStatus.Closed)
-    }
-  }
-
-  receive(xml: string) {
-    this._message$.next(xml)
-  }
-}
 
 describe("PingPlugin (XEP-0199)", () => {
   afterEach(() => {
@@ -153,7 +114,7 @@ describe("PingPlugin (XEP-0199)", () => {
     await vi.advanceTimersByTimeAsync(200)
     expect(onTimeout).toHaveBeenCalledTimes(1)
     expect(onTimeout.mock.calls[0][0]).toBe(1)
-    expect(ws.closedCount).toBe(0)
+    expect(ws.abortedCount).toBe(0)
 
     // Second keepalive tick + timeout -> aborts transport
     await vi.advanceTimersByTimeAsync(800)
@@ -161,7 +122,7 @@ describe("PingPlugin (XEP-0199)", () => {
     await vi.advanceTimersByTimeAsync(200)
     expect(onTimeout).toHaveBeenCalledTimes(2)
     expect(onTimeout.mock.calls[1][0]).toBe(2)
-    expect(ws.closedCount).toBe(1)
+    expect(ws.abortedCount).toBe(1)
     expect(ping.isKeepaliveRunning).toBe(false)
 
     ping.dispose()

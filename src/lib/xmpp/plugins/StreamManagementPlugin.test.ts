@@ -1,5 +1,5 @@
-import { BehaviorSubject, Subject } from "rxjs"
 import { describe, expect, it, vi } from "vitest"
+import { FakeWebsocket } from "../../../test/FakeWebsocket"
 import type { Websocket } from "../../websocket/websocket"
 import { ConnectionStatus } from "../../websocket/websocket.models"
 import { createElement } from "../../xml/createElement"
@@ -17,47 +17,11 @@ import {
   withStreamManagement,
 } from "./StreamManagementPlugin"
 
-class FakeWebsocket {
-  private _status$ = new BehaviorSubject<ConnectionStatus>(ConnectionStatus.Closed)
-  private _message$ = new Subject<string>()
-  public sent: string[] = []
-
-  get connectionStatus$() {
-    return this._status$.asObservable()
-  }
-
-  get message$() {
-    return this._message$.asObservable()
-  }
-
-  get isOpen() {
-    return this._status$.value === ConnectionStatus.Open
-  }
-
-  connect() {
-    this._status$.next(ConnectionStatus.Connecting)
-    queueMicrotask(() => {
-      this._status$.next(ConnectionStatus.Open)
-    })
-  }
-
-  send(data: string) {
-    this.sent.push(data)
-  }
-
-  close() {
-    if (this._status$.value !== ConnectionStatus.Closed) {
-      this._status$.next(ConnectionStatus.Closed)
-    }
-  }
-
-  dropConnection() {
-    this._status$.next(ConnectionStatus.Closed)
-  }
-
-  receive(xml: string) {
-    this._message$.next(xml)
-  }
+function createFakeWebsocket() {
+  return new FakeWebsocket({
+    initialStatus: ConnectionStatus.Closed,
+    asyncConnect: true,
+  })
 }
 
 async function flush(count = 6) {
@@ -263,7 +227,7 @@ describe("StreamManagement", () => {
   })
 
   it("tracks outbound unacked queue, sends proactive <r/> at threshold, and prunes on <a/>", async () => {
-    const ws = new FakeWebsocket()
+    const ws = createFakeWebsocket()
     const conn = new XMPPConnection(ws as unknown as Websocket)
     const onAck = vi.fn()
     const onEnabled = vi.fn()
@@ -300,7 +264,7 @@ describe("StreamManagement", () => {
   })
 
   it("resumes stream on reconnect (skipping bind) and replays unacknowledged stanzas without double-counting", async () => {
-    const ws = new FakeWebsocket()
+    const ws = createFakeWebsocket()
     const conn = new XMPPConnection(ws as unknown as Websocket)
     const onResumed = vi.fn()
     const outgoingObserved: XmlElement[] = []
@@ -356,7 +320,7 @@ describe("StreamManagement", () => {
     expect(replayed[0]).toContain("out-2")
     expect(replayed[1]).toContain("out-3")
 
-    // Replayed stanzas must NOT have been double-counted or re-emitted to outgoingMessage$
+    // Replayed stanzas must NOT have been double-counted or re-emitted to onOutgoingMessage
     expect(outgoingObserved).toHaveLength(3)
     expect(sm.outgoingCount).toBe(3)
     expect(sm.unackedStanzas).toHaveLength(2)
@@ -366,7 +330,7 @@ describe("StreamManagement", () => {
   })
 
   it("falls back to bind and fresh <enable/> when <resume/> fails with <failed/>", async () => {
-    const ws = new FakeWebsocket()
+    const ws = createFakeWebsocket()
     const conn = new XMPPConnection(ws as unknown as Websocket)
     const sm = new StreamManagementPlugin(conn, { requestAckThreshold: 0 })
 
@@ -415,7 +379,7 @@ describe("StreamManagement", () => {
   })
 
   it("clears resumable state on explicit disconnect()", async () => {
-    const ws = new FakeWebsocket()
+    const ws = createFakeWebsocket()
     const conn = new XMPPConnection(ws as unknown as Websocket)
     const sm = new StreamManagementPlugin(conn)
 
@@ -431,7 +395,7 @@ describe("StreamManagement", () => {
   })
 
   it("reconciles SASL 2 inline smResumed on Connected, replays unacked stanzas, and makes dispose() idempotent", async () => {
-    const ws = new FakeWebsocket()
+    const ws = createFakeWebsocket()
     const conn = new XMPPConnection(ws as unknown as Websocket)
     const onResumed = vi.fn()
     const onStateChange = vi.fn()

@@ -1,9 +1,8 @@
-import { BehaviorSubject, firstValueFrom, identity, merge, type Observable, Subject, Subscription } from "rxjs"
-import { filter, first, map, skip, tap, timeout } from "rxjs/operators"
+import { ListenerSet, type Unsubscribe } from "../events/ListenerSet"
 import { Websocket } from "../websocket/websocket"
 import { ConnectionStatus } from "../websocket/websocket.models"
 import { createElement } from "../xml/createElement"
-import { findChildElement, getChildText, isElement } from "../xml/parseXml"
+import { findChildElement, getChildText, isElement, parseXml } from "../xml/parseXml"
 import { render } from "../xml/render"
 import type { XmlAttributes, XmlElement, XmlNode } from "../xml/xmlElement"
 import { doAuth } from "./auth/auth"
@@ -15,7 +14,6 @@ import { type IqStanzaAttrs, iqErrorStanza, iqResultStanza, iqStanza, presenceSt
 import { type DiscoverAltConnectionsOptions, discoverWebSocketUrl } from "./stream/altConnections"
 import { extractChannelBindingTypes, featureDetection, hasFeature, isStreamFeatures } from "./stream/featureDetection"
 import type { IqHandler, IqHandlerCriteria, StanzaFilter, XMPPPluginAPI } from "./XMPP.api"
-import { xmlStream } from "./xmlStream"
 import { BindError, detectErrors, parseStreamError, StanzaError, type StreamError } from "./xmpp.errors"
 
 export enum XMPPConnectionState {
@@ -65,12 +63,12 @@ export class XMPPConnection implements XMPPPluginAPI {
 
   public context: { domain?: string; features?: ReturnType<typeof featureDetection>; sasl2Result?: Sasl2Result } = {}
 
-  private status$: BehaviorSubject<XMPPConnectionState> = new BehaviorSubject(XMPPConnectionState.None as XMPPConnectionState)
-
-  private element$: Observable<Element>
-  private subscription = new Subscription()
-  private outgoingMessage$ = new Subject<XmlElement>()
-  private streamError$ = new Subject<StreamError>()
+  private _status: XMPPConnectionState = XMPPConnectionState.None
+  private statusListeners = new ListenerSet<[XMPPConnectionState]>()
+  private elementListeners = new ListenerSet<[Element]>()
+  private outgoingMessageListeners = new ListenerSet<[XmlElement]>()
+  private streamErrorListeners = new ListenerSet<[StreamError]>()
+  private cleanups = new Set<Unsubscribe>()
   private iqHandlers: Array<{ criteria: IqHandlerCriteria; handler: IqHandler }> = []
   private presenceExtensions: Array<() => XmlElement | undefined> = []
   private streamResumeHook?: () => Promise<boolean>
@@ -82,16 +80,21 @@ export class XMPPConnection implements XMPPPluginAPI {
 
   constructor(websocket: Websocket = new Websocket()) {
     this.websocket = websocket
-    this.element$ = xmlStream(this.websocket.message$)
 
-    this.subscription.add(
-      this.websocket.connectionStatus$.subscribe((s) => {
+    this.trackCleanup(
+      this.websocket.onMessage((raw) => {
+        this.elementListeners.emit(parseXml(raw))
+      })
+    )
+
+    this.trackCleanup(
+      this.websocket.onConnectionStatusChange((s) => {
         if (s === ConnectionStatus.Failed) {
-          this.status$.next(XMPPConnectionState.ConnectionFailed)
+          this.setStatus(XMPPConnectionState.ConnectionFailed)
           this.scheduleReconnectIfEnabled()
         } else if (s === ConnectionStatus.Closed) {
-          if (this.status$.value !== XMPPConnectionState.None && this.status$.value !== XMPPConnectionState.ConnectionFailed) {
-            this.status$.next(XMPPConnectionState.Disconnected)
+          if (this._status !== XMPPConnectionState.None && this._status !== XMPPConnectionState.ConnectionFailed) {
+            this.setStatus(XMPPConnectionState.Disconnected)
             this.scheduleReconnectIfEnabled()
           }
         }
@@ -99,38 +102,48 @@ export class XMPPConnection implements XMPPPluginAPI {
     )
 
     // RFC 6120 §4.9: handle <stream:error>
-    this.subscription.add(
-      this.element$
-        .pipe(filter((el) => el.tagName === "stream:error" || (el.tagName === "error" && el.getAttribute("xmlns") === Namespaces.STREAM)))
-        .subscribe((el) => {
+    this.trackCleanup(
+      this.elementListeners.add((el) => {
+        if (el.tagName === "stream:error" || (el.tagName === "error" && el.getAttribute("xmlns") === Namespaces.STREAM)) {
           const streamError = parseStreamError(el)
-          this.streamError$.next(streamError)
+          this.streamErrorListeners.emit(streamError)
           this.websocket.close()
-        })
+        }
+      })
     )
 
     // RFC 7395 §3.6: handle inbound <close xmlns="urn:ietf:params:xml:ns:xmpp-framing"/>
     this.on({ tagName: "close", xmlns: Namespaces.FRAMING }, () => {
-      if (this.status$.value !== XMPPConnectionState.Disconnecting && this.status$.value !== XMPPConnectionState.Disconnected) {
-        this.status$.next(XMPPConnectionState.Disconnecting)
+      if (this._status !== XMPPConnectionState.Disconnecting && this._status !== XMPPConnectionState.Disconnected) {
+        this.setStatus(XMPPConnectionState.Disconnecting)
       }
       this.websocket.close()
     })
 
     // RFC 6120 §8.2.3: route inbound IQ get/set stanzas and send a mandatory result or error reply
-    this.subscription.add(
-      this.element$
-        .pipe(
-          filter((el) => {
-            if (el.tagName !== "iq") return false
-            const type = el.getAttribute("type")
-            return type === "get" || type === "set"
-          })
-        )
-        .subscribe((iq) => {
-          void this.handleInboundIq(iq)
-        })
+    this.trackCleanup(
+      this.elementListeners.add((el) => {
+        if (el.tagName !== "iq") return
+        const type = el.getAttribute("type")
+        if (type === "get" || type === "set") {
+          void this.handleInboundIq(el)
+        }
+      })
     )
+  }
+
+  private setStatus(status: XMPPConnectionState) {
+    this._status = status
+    this.statusListeners.emit(status)
+  }
+
+  private trackCleanup(cleanup: Unsubscribe): Unsubscribe {
+    const wrapped = () => {
+      this.cleanups.delete(wrapped)
+      cleanup()
+    }
+    this.cleanups.add(wrapped)
+    return wrapped
   }
 
   private async handleInboundIq(iq: Element) {
@@ -236,58 +249,92 @@ export class XMPPConnection implements XMPPPluginAPI {
   }
 
   public onStreamError(callback: (error: StreamError) => void): () => void {
-    const subscription = this.streamError$.subscribe(callback)
-    this.subscription.add(subscription)
-    return () => subscription.unsubscribe()
+    return this.trackCleanup(this.streamErrorListeners.add(callback))
   }
 
-  public async sendAsync<T>(stanza: XmlElement, mapper: (str: Element) => T | null, msTimeout?: number | undefined) {
-    const response$ = this.element$.pipe(
-      map(mapper),
-      filter(<V>(x: V | null): x is NonNullable<V> => x != null && x !== undefined)
-    )
-    const error$ = this.streamError$.pipe(
-      map((err) => {
-        throw err
-      })
-    )
-    const close$ = this.websocket.connectionStatus$.pipe(
-      skip(1),
-      filter((status) => status === ConnectionStatus.Closed || status === ConnectionStatus.Failed),
-      map((status) => {
-        throw new Error(`XMPP transport ${status} while awaiting response`)
-      })
-    )
+  public sendAsync<T>(stanza: XmlElement, mapper: (str: Element) => T | null, msTimeout?: number | undefined): Promise<NonNullable<T>> {
+    return new Promise<NonNullable<T>>((resolve, reject) => {
+      let settled = false
+      let timer: ReturnType<typeof setTimeout> | undefined
+      let unsubElement: Unsubscribe | undefined
+      let unsubError: Unsubscribe | undefined
+      let unsubStatus: Unsubscribe | undefined
 
-    const resultPromise = firstValueFrom(merge(response$, error$, close$).pipe(msTimeout ? timeout(msTimeout) : identity))
+      const cleanup = () => {
+        if (timer !== undefined) {
+          clearTimeout(timer)
+          timer = undefined
+        }
+        unsubElement?.()
+        unsubError?.()
+        unsubStatus?.()
+      }
 
-    this.internalSend(stanza)
-    return await resultPromise
+      const settle = (fn: () => void) => {
+        if (settled) return
+        settled = true
+        cleanup()
+        fn()
+      }
+
+      unsubElement = this.elementListeners.add((el) => {
+        try {
+          const mapped = mapper(el)
+          if (mapped != null) {
+            settle(() => resolve(mapped))
+          }
+        } catch (err) {
+          settle(() => reject(err))
+        }
+      })
+
+      unsubError = this.streamErrorListeners.add((err) => {
+        settle(() => reject(err))
+      })
+
+      let isInitialStatus = true
+      unsubStatus = this.websocket.onConnectionStatusChange((status) => {
+        if (isInitialStatus) {
+          return
+        }
+        if (status === ConnectionStatus.Closed || status === ConnectionStatus.Failed) {
+          settle(() => reject(new Error(`XMPP transport ${status} while awaiting response`)))
+        }
+      })
+      isInitialStatus = false
+
+      if (msTimeout) {
+        timer = setTimeout(() => {
+          settle(() => reject(new Error(`XMPP request timed out after ${msTimeout}ms`)))
+        }, msTimeout)
+      }
+
+      try {
+        this.internalSend(stanza)
+      } catch (err) {
+        settle(() => reject(err))
+      }
+    })
   }
 
   public on(criteria: StanzaFilter | StanzaFilter[], callback: (e: Element) => void | XmlElement): () => void {
     const criteriaArray = Array.isArray(criteria) ? criteria : [criteria]
 
-    const subscription = this.element$
-      .pipe(
-        filter((el) => {
-          return criteriaArray.some(({ tagName, xmlns }) => {
-            const tagMatch = !tagName || el.tagName === tagName
-            const xmlnsMatch = !xmlns || el.getAttribute("xmlns") === xmlns
-            return tagMatch && xmlnsMatch
-          })
-        }),
-        tap((x) => {
-          const result = callback(x)
+    return this.trackCleanup(
+      this.elementListeners.add((el) => {
+        const matches = criteriaArray.some(({ tagName, xmlns }) => {
+          const tagMatch = !tagName || el.tagName === tagName
+          const xmlnsMatch = !xmlns || el.getAttribute("xmlns") === xmlns
+          return tagMatch && xmlnsMatch
+        })
+        if (matches) {
+          const result = callback(el)
           if (result) {
             this.internalSend(result)
           }
-        })
-      )
-      .subscribe()
-
-    this.subscription.add(subscription)
-    return () => subscription.unsubscribe()
+        }
+      })
+    )
   }
 
   public onSelfPresence(callback: (e: Element) => void): () => void {
@@ -302,33 +349,28 @@ export class XMPPConnection implements XMPPPluginAPI {
   public onOutgoingMessage(criteria: StanzaFilter | StanzaFilter[], callback: (e: XmlElement) => void): () => void {
     const criteriaArray = Array.isArray(criteria) ? criteria : [criteria]
 
-    const subscription = this.outgoingMessage$
-      .pipe(
-        filter((el) => {
-          return criteriaArray.some(({ tagName, xmlns }) => {
-            const tagMatch = !tagName || el.tagName === tagName
-            const xmlnsMatch = !xmlns || el.attrs?.xmlns === xmlns
-            return tagMatch && xmlnsMatch
-          })
+    return this.trackCleanup(
+      this.outgoingMessageListeners.add((el) => {
+        const matches = criteriaArray.some(({ tagName, xmlns }) => {
+          const tagMatch = !tagName || el.tagName === tagName
+          const xmlnsMatch = !xmlns || el.attrs?.xmlns === xmlns
+          return tagMatch && xmlnsMatch
         })
-      )
-      .subscribe((x) => {
-        try {
-          callback(x)
-        } catch (e) {
-          console.error(e)
+        if (matches) {
+          try {
+            callback(el)
+          } catch (e) {
+            console.error(e)
+          }
         }
       })
-
-    this.subscription.add(subscription)
-    return () => subscription.unsubscribe()
+    )
   }
 
-  public onConnectionStatusChange(callback: (s: XMPPConnectionState) => void) {
-    const subscription = this.status$.subscribe(callback)
-
-    this.subscription.add(subscription)
-    return () => subscription.unsubscribe()
+  public onConnectionStatusChange(callback: (s: XMPPConnectionState) => void): () => void {
+    const unsub = this.trackCleanup(this.statusListeners.add(callback))
+    callback(this._status)
+    return unsub
   }
 
   public async sendIq(
@@ -378,23 +420,41 @@ export class XMPPConnection implements XMPPPluginAPI {
     this.context.features = await this.sendAsync(openStanza(auth.domain), (el) => (isStreamFeatures(el) ? featureDetection(el) : null))
   }
 
+  private waitForSocketReady(): Promise<ConnectionStatus> {
+    return new Promise<ConnectionStatus>((resolve) => {
+      let settled = false
+      let unsubscribe: Unsubscribe | undefined
+      unsubscribe = this.websocket.onConnectionStatusChange((status) => {
+        if (settled || status === ConnectionStatus.Connecting) {
+          return
+        }
+        settled = true
+        unsubscribe?.()
+        resolve(status)
+      })
+      if (settled) {
+        unsubscribe()
+      }
+    })
+  }
+
   async connect(options: ConnectOptions): Promise<void> {
     const { auth } = options
     this.clearReconnectTimer()
     this.manualDisconnect = false
     this.lastConnectOptions = options
-    this.status$.next(XMPPConnectionState.Connecting)
+    this.setStatus(XMPPConnectionState.Connecting)
 
     this.context = { domain: auth.domain }
     try {
       const resolvedUrl = options.url ?? (await discoverWebSocketUrl(auth.domain, options.discovery))
       this.websocket.connect(resolvedUrl, ["xmpp"])
-      const socketStatus = await firstValueFrom(this.websocket.connectionStatus$.pipe(first((x) => x !== ConnectionStatus.Connecting)))
+      const socketStatus = await this.waitForSocketReady()
       if (socketStatus !== ConnectionStatus.Open) {
         throw new Error(`WebSocket connection failed with status: ${socketStatus}`)
       }
 
-      this.status$.next(XMPPConnectionState.Authenticating)
+      this.setStatus(XMPPConnectionState.Authenticating)
 
       await this.requestFeatures(auth)
       const channelBindings = extractChannelBindingTypes(this.context.features)
@@ -439,9 +499,9 @@ export class XMPPConnection implements XMPPPluginAPI {
       }
 
       this.reconnectAttempt = 0
-      this.status$.next(XMPPConnectionState.Connected)
+      this.setStatus(XMPPConnectionState.Connected)
     } catch (error) {
-      this.status$.next(XMPPConnectionState.ConnectionFailed)
+      this.setStatus(XMPPConnectionState.ConnectionFailed)
       this.websocket.close()
       throw error
     }
@@ -450,7 +510,7 @@ export class XMPPConnection implements XMPPPluginAPI {
   async disconnect() {
     this.manualDisconnect = true
     this.clearReconnectTimer()
-    this.status$.next(XMPPConnectionState.Disconnecting)
+    this.setStatus(XMPPConnectionState.Disconnecting)
     if (this.websocket.isOpen) {
       this.internalSend(closeStanza())
     }
@@ -469,12 +529,15 @@ export class XMPPConnection implements XMPPPluginAPI {
   async unsubscribe() {
     this.manualDisconnect = true
     this.clearReconnectTimer()
-    this.subscription.unsubscribe()
+    for (const cleanup of [...this.cleanups]) {
+      cleanup()
+    }
+    this.cleanups.clear()
   }
 
   private internalSend(element: XmlElement) {
     this.websocket.send(render(element))
-    this.outgoingMessage$.next(element)
+    this.outgoingMessageListeners.emit(element)
   }
 
   /** Send a non-stanza control element or replayed stanza without triggering outgoing stanza hooks. */

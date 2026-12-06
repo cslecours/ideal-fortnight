@@ -11,7 +11,7 @@ export default defineConfig({
       fileName: "index",
     },
     rolldownOptions: {
-      external: ["rxjs", "rxjs/operators", "@xmldom/xmldom", "node:crypto"],
+      external: ["@xmldom/xmldom", "node:crypto"],
     },
   },
 })

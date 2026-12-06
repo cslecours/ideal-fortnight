@@ -52,7 +52,7 @@ describe("Websocket", () => {
     vi.stubGlobal("WebSocket", StubRawWebSocket)
     const ws = new Websocket()
     const statuses: ConnectionStatus[] = []
-    ws.connectionStatus$.subscribe((s) => statuses.push(s))
+    ws.onConnectionStatusChange((s) => statuses.push(s))
 
     ws.connect("wss://example.com/ws", ["xmpp"])
     const first = StubRawWebSocket.instances[0]
@@ -76,7 +76,7 @@ describe("Websocket", () => {
     vi.stubGlobal("WebSocket", StubRawWebSocket)
     const ws = new Websocket()
     const statuses: ConnectionStatus[] = []
-    ws.connectionStatus$.subscribe((s) => statuses.push(s))
+    ws.onConnectionStatusChange((s) => statuses.push(s))
 
     ws.connect("wss://example.com/ws", ["xmpp"])
     const first = StubRawWebSocket.instances[0]

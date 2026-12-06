@@ -1,5 +1,5 @@
-import { BehaviorSubject, Subject } from "rxjs"
 import { describe, expect, it, vi } from "vitest"
+import { FakeWebsocket } from "../../../test/FakeWebsocket"
 import { b64ToBytes, b64ToUtf8, bytesToB64, utf8ToB64 } from "../../crypto/b64"
 import { hmac, pbkdf2 } from "../../crypto/crypto.ponyfill"
 import type { Websocket } from "../../websocket/websocket"
@@ -182,26 +182,10 @@ describe("XEP-0388 (SASL 2) + XEP-0386 (Bind 2) + XEP-0484 (FAST)", () => {
   })
 
   it("integrates SASL 2 + Bind 2 into XMPPConnection.connect() without stream restart and hydrates SM/Carbons plugins", async () => {
-    const status$ = new BehaviorSubject<ConnectionStatus>(ConnectionStatus.Closed)
-    const message$ = new Subject<string>()
-    const sent: string[] = []
-    const ws = {
-      connectionStatus$: status$.asObservable(),
-      message$: message$.asObservable(),
-      get isOpen() {
-        return status$.value === ConnectionStatus.Open
-      },
-      connect() {
-        status$.next(ConnectionStatus.Connecting)
-        queueMicrotask(() => status$.next(ConnectionStatus.Open))
-      },
-      send(data: string) {
-        sent.push(data)
-      },
-      close() {
-        status$.next(ConnectionStatus.Closed)
-      },
-    }
+    const ws = new FakeWebsocket({
+      initialStatus: ConnectionStatus.Closed,
+      asyncConnect: true,
+    })
 
     const conn = new XMPPConnection(ws as unknown as Websocket)
     const sm = new StreamManagementPlugin(conn)
@@ -216,19 +200,19 @@ describe("XEP-0388 (SASL 2) + XEP-0386 (Bind 2) + XEP-0484 (FAST)", () => {
     })
 
     for (let i = 0; i < 6; i++) await Promise.resolve()
-    expect(sent[0]).toContain('<open xmlns="urn:ietf:params:xml:ns:xmpp-framing"')
+    expect(ws.sent[0]).toContain('<open xmlns="urn:ietf:params:xml:ns:xmpp-framing"')
 
     // Advertise SASL 2 with PLAIN only for simple 1-RTT test
-    message$.next(
+    ws.receive(
       '<stream:features xmlns:stream="http://etherx.jabber.org/streams">' +
         '<authentication xmlns="urn:xmpp:sasl:2"><mechanism>PLAIN</mechanism><inline>' +
         '<bind xmlns="urn:xmpp:bind:0"><inline><feature var="urn:xmpp:sm:3"/><feature var="urn:xmpp:carbons:2"/></inline></bind>' +
         "</inline></authentication></stream:features>"
     )
     for (let i = 0; i < 6; i++) await Promise.resolve()
-    expect(sent[1]).toContain('<authenticate xmlns="urn:xmpp:sasl:2" mechanism="PLAIN">')
+    expect(ws.sent[1]).toContain('<authenticate xmlns="urn:xmpp:sasl:2" mechanism="PLAIN">')
 
-    message$.next(
+    ws.receive(
       '<success xmlns="urn:xmpp:sasl:2">' +
         "<authorization-identifier>alice@example.com/Desktop-1</authorization-identifier>" +
         '<bound xmlns="urn:xmpp:bind:0"><enabled xmlns="urn:xmpp:sm:3" id="sm-inline-1" resume="true"/></bound>' +
@@ -239,7 +223,7 @@ describe("XEP-0388 (SASL 2) + XEP-0386 (Bind 2) + XEP-0484 (FAST)", () => {
     for (let i = 0; i < 4; i++) await Promise.resolve()
 
     // No second <open/> and no legacy IQ bind or redundant SM/Carbons enable stanzas were sent!
-    expect(sent).toHaveLength(2)
+    expect(ws.sent).toHaveLength(2)
     expect(conn.jid).toBe("alice@example.com/Desktop-1")
     expect(sm.context).toMatchObject({ enabled: true, resume: true, id: "sm-inline-1" })
     expect(carbons.enabled).toBe(true)

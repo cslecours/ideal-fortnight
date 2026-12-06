@@ -1,4 +1,4 @@
-import { BehaviorSubject, Subject } from "rxjs"
+import { ListenerSet, type Unsubscribe } from "../events/ListenerSet"
 import { ConnectionStatus } from "./websocket.models"
 
 export interface WebsocketOptions {
@@ -10,33 +10,45 @@ export class Websocket {
   private socket: WebSocket | undefined
   public debug: boolean
 
-  private _messageSubject = new Subject<string>()
-  private _outgoingMessagesSubject = new Subject<string | Blob | BufferSource>()
-  private _errorSubject = new Subject<unknown>()
-  private _connectionStatusSubject = new BehaviorSubject<ConnectionStatus>(ConnectionStatus.Closed)
+  private _status: ConnectionStatus = ConnectionStatus.Closed
+  private messageListeners = new ListenerSet<[string]>()
+  private outgoingMessageListeners = new ListenerSet<[string | Blob | BufferSource]>()
+  private errorListeners = new ListenerSet<[unknown]>()
+  private connectionStatusListeners = new ListenerSet<[ConnectionStatus]>()
 
   constructor(options: WebsocketOptions = {}) {
     this.debug = options.debug ?? false
   }
 
-  public get connectionStatus$() {
-    return this._connectionStatusSubject.asObservable()
+  public get status(): ConnectionStatus {
+    return this._status
   }
 
-  public get outgoingMessages$() {
-    return this._outgoingMessagesSubject.asObservable()
+  public onConnectionStatusChange(callback: (status: ConnectionStatus) => void): Unsubscribe {
+    const unsubscribe = this.connectionStatusListeners.add(callback)
+    callback(this._status)
+    return unsubscribe
   }
 
-  public get message$() {
-    return this._messageSubject.asObservable()
+  public onOutgoingMessage(callback: (data: string | Blob | BufferSource) => void): Unsubscribe {
+    return this.outgoingMessageListeners.add(callback)
   }
 
-  public get error$() {
-    return this._errorSubject.asObservable()
+  public onMessage(callback: (data: string) => void): Unsubscribe {
+    return this.messageListeners.add(callback)
+  }
+
+  public onError(callback: (error: unknown) => void): Unsubscribe {
+    return this.errorListeners.add(callback)
   }
 
   public get isOpen(): boolean {
     return this.socket?.readyState === WebSocket.OPEN
+  }
+
+  private setStatus(status: ConnectionStatus) {
+    this._status = status
+    this.connectionStatusListeners.emit(status)
   }
 
   private detachSocket(socket: WebSocket | undefined) {
@@ -60,12 +72,12 @@ export class Websocket {
         // Ignore close errors on an already-closed or invalid socket
       }
     }
-    this._connectionStatusSubject.next(ConnectionStatus.Connecting)
+    this.setStatus(ConnectionStatus.Connecting)
     const socket = new WebSocket(url, protocols)
-    socket.onopen = (ev) => this.onOpen(ev)
-    socket.onclose = (ev) => this.onClose(ev)
-    socket.onerror = (ev) => this.onError(ev)
-    socket.onmessage = (ev) => this.onMessage(ev)
+    socket.onopen = (ev) => this.handleOpen(ev)
+    socket.onclose = (ev) => this.handleClose(ev)
+    socket.onerror = (ev) => this.handleError(ev)
+    socket.onmessage = (ev) => this.handleMessage(ev)
     this.socket = socket
   }
 
@@ -88,9 +100,9 @@ export class Websocket {
         // Ignore close errors if the socket is already closing or closed
       }
     }
-    if (this._connectionStatusSubject.value !== ConnectionStatus.Closed) {
+    if (this._status !== ConnectionStatus.Closed) {
       this.logDebug("\u001b[33m", "ABORT")
-      this._connectionStatusSubject.next(ConnectionStatus.Closed)
+      this.setStatus(ConnectionStatus.Closed)
     }
   }
 
@@ -112,28 +124,28 @@ export class Websocket {
     }
     this.logDebug("\u001b[32m", "⬆ Send", data)
     this.socket.send(data)
-    this._outgoingMessagesSubject.next(data)
+    this.outgoingMessageListeners.emit(data)
   }
 
-  onMessage(ev: MessageEvent<string>): void {
+  private handleMessage(ev: MessageEvent<string>): void {
     this.logDebug("\u001b[36m", "⬇ Recv", ev.data)
-    this._messageSubject.next(ev.data)
+    this.messageListeners.emit(ev.data)
   }
 
-  onError(ev: Event): void {
+  private handleError(ev: Event): void {
     this.logDebug("\u001b[31m", "ERROR")
-    this._connectionStatusSubject.next(ConnectionStatus.Failed)
-    this._errorSubject.next(ev)
+    this.setStatus(ConnectionStatus.Failed)
+    this.errorListeners.emit(ev)
   }
 
-  onClose(_ev: CloseEvent): void {
+  private handleClose(_ev: CloseEvent): void {
     this.socket = undefined
     this.logDebug("\u001b[33m", "CLOSE")
-    this._connectionStatusSubject.next(ConnectionStatus.Closed)
+    this.setStatus(ConnectionStatus.Closed)
   }
 
-  onOpen(_ev: Event): void {
+  private handleOpen(_ev: Event): void {
     this.logDebug("\u001b[32m", "OPEN")
-    this._connectionStatusSubject.next(ConnectionStatus.Open)
+    this.setStatus(ConnectionStatus.Open)
   }
 }

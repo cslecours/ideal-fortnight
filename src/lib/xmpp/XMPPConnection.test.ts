@@ -1,5 +1,5 @@
-import { BehaviorSubject, Subject } from "rxjs"
 import { describe, expect, it, vi } from "vitest"
+import { FakeWebsocket } from "../../test/FakeWebsocket"
 import type { Websocket } from "../websocket/websocket"
 import { ConnectionStatus } from "../websocket/websocket.models"
 import { createElement } from "../xml/createElement"
@@ -8,64 +8,12 @@ import { RosterPlugin } from "./roster/RosterPlugin"
 import { computeBackoffDelay, XMPPConnection, XMPPConnectionState } from "./XMPPConnection"
 import { SASLError, StanzaError, StreamError } from "./xmpp.errors"
 
-class FakeWebsocket {
-  private _status$ = new BehaviorSubject<ConnectionStatus>(ConnectionStatus.Closed)
-  private _message$ = new Subject<string>()
-  public sent: string[] = []
-  public closedCount = 0
-  public abortedCount = 0
-  public connectCount = 0
-  public openOnConnect = true
-  public failOnConnect = false
-
-  get connectionStatus$() {
-    return this._status$.asObservable()
-  }
-
-  get message$() {
-    return this._message$.asObservable()
-  }
-
-  get isOpen() {
-    return this._status$.value === ConnectionStatus.Open
-  }
-
-  connect(_url: string | URL, _protocols: string[]) {
-    this.connectCount++
-    this._status$.next(ConnectionStatus.Connecting)
-    queueMicrotask(() => {
-      if (this.failOnConnect) {
-        this._status$.next(ConnectionStatus.Failed)
-      } else if (this.openOnConnect) {
-        this._status$.next(ConnectionStatus.Open)
-      }
-    })
-  }
-
-  send(data: string) {
-    if (!this.isOpen) {
-      throw new Error("Socket is not open")
-    }
-    this.sent.push(data)
-  }
-
-  close() {
-    this.closedCount++
-    if (this._status$.value !== ConnectionStatus.Closed) {
-      this._status$.next(ConnectionStatus.Closed)
-    }
-  }
-
-  abort() {
-    this.abortedCount++
-    if (this._status$.value !== ConnectionStatus.Closed) {
-      this._status$.next(ConnectionStatus.Closed)
-    }
-  }
-
-  receive(xml: string) {
-    this._message$.next(xml)
-  }
+function createFakeWebsocket() {
+  return new FakeWebsocket({
+    initialStatus: ConnectionStatus.Closed,
+    asyncConnect: true,
+    throwOnClosedSend: true,
+  })
 }
 
 async function flushMicrotasks(count = 5) {
@@ -76,7 +24,7 @@ async function flushMicrotasks(count = 5) {
 
 describe("XMPPConnection", () => {
   it("completes full RFC 7395 / 6120 connect handshake and sends <close/> on disconnect", async () => {
-    const ws = new FakeWebsocket()
+    const ws = createFakeWebsocket()
     const conn = new XMPPConnection(ws as unknown as Websocket)
     const states: XMPPConnectionState[] = []
     conn.onConnectionStatusChange((s) => states.push(s))
@@ -121,7 +69,7 @@ describe("XMPPConnection", () => {
   })
 
   it("rejects connect() and enters ConnectionFailed when WebSocket fails", async () => {
-    const ws = new FakeWebsocket()
+    const ws = createFakeWebsocket()
     ws.failOnConnect = true
     const conn = new XMPPConnection(ws as unknown as Websocket)
     const states: XMPPConnectionState[] = []
@@ -138,7 +86,7 @@ describe("XMPPConnection", () => {
   })
 
   it("rejects connect() with SASLError when no supported mechanism is advertised", async () => {
-    const ws = new FakeWebsocket()
+    const ws = createFakeWebsocket()
     const conn = new XMPPConnection(ws as unknown as Websocket)
 
     const connectPromise = conn.connect({
@@ -156,7 +104,7 @@ describe("XMPPConnection", () => {
   })
 
   it("handles inbound <stream:error> by notifying listeners, rejecting pending requests, and closing", async () => {
-    const ws = new FakeWebsocket()
+    const ws = createFakeWebsocket()
     const conn = new XMPPConnection(ws as unknown as Websocket)
     const streamErrors: StreamError[] = []
     conn.onStreamError((e) => streamErrors.push(e))
@@ -179,7 +127,7 @@ describe("XMPPConnection", () => {
   })
 
   it("closes cleanly on inbound <close/> without echoing <close/>", async () => {
-    const ws = new FakeWebsocket()
+    const ws = createFakeWebsocket()
     const conn = new XMPPConnection(ws as unknown as Websocket)
     ws.connect("wss://example.com/ws", ["xmpp"])
     await flushMicrotasks()
@@ -193,7 +141,7 @@ describe("XMPPConnection", () => {
   })
 
   it("routes inbound IQs to registered handlers and replies service-unavailable when unhandled", async () => {
-    const ws = new FakeWebsocket()
+    const ws = createFakeWebsocket()
     const conn = new XMPPConnection(ws as unknown as Websocket)
     conn.jid = "alice@example.com/web"
     ws.connect("wss://example.com/ws", ["xmpp"])
@@ -242,7 +190,7 @@ describe("XMPPConnection", () => {
   })
 
   it("times out sendIq when server does not respond", async () => {
-    const ws = new FakeWebsocket()
+    const ws = createFakeWebsocket()
     const conn = new XMPPConnection(ws as unknown as Websocket)
     ws.connect("wss://example.com/ws", ["xmpp"])
     await flushMicrotasks()
@@ -251,7 +199,7 @@ describe("XMPPConnection", () => {
   })
 
   it("rejects sendAsync immediately when the transport aborts or closes without msTimeout", async () => {
-    const ws = new FakeWebsocket()
+    const ws = createFakeWebsocket()
     const conn = new XMPPConnection(ws as unknown as Websocket)
     ws.connect("wss://example.com/ws", ["xmpp"])
     await flushMicrotasks()
@@ -269,7 +217,7 @@ describe("XMPPConnection", () => {
   })
 
   it("auto-discovers WebSocket URL via XEP-0156 when connect({ url }) is omitted", async () => {
-    const ws = new FakeWebsocket()
+    const ws = createFakeWebsocket()
     const connectSpy = vi.spyOn(ws, "connect")
     const conn = new XMPPConnection(ws as unknown as Websocket)
     const mockFetch = vi.fn(async () => ({
@@ -314,7 +262,7 @@ describe("XMPPConnection", () => {
     vi.useFakeTimers()
     const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0.5)
     try {
-      const ws = new FakeWebsocket()
+      const ws = createFakeWebsocket()
       const conn = new XMPPConnection(ws as unknown as Websocket)
 
       const connectPromise = conn.connect({

@@ -362,7 +362,6 @@ export {
   type XMPPPlugin,
 } from "./xmpp/XMPPClient"
 export { type ConnectOptions, computeBackoffDelay, type ReconnectOptions, XMPPConnection, XMPPConnectionState } from "./xmpp/XMPPConnection"
-export { xmlStream } from "./xmpp/xmlStream"
 export {
   BindError,
   type DefinedConditions,

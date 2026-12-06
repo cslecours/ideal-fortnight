@@ -1,7 +1,6 @@
-import { BehaviorSubject, Subject } from "rxjs"
 import { describe, expect, it, vi } from "vitest"
+import { FakeWebsocket } from "../../../test/FakeWebsocket"
 import type { Websocket } from "../../websocket/websocket"
-import { ConnectionStatus } from "../../websocket/websocket.models"
 import { parseXml } from "../../xml/parseXml"
 import { render } from "../../xml/render"
 import { DiscoPlugin } from "../disco/DiscoPlugin"
@@ -18,40 +17,6 @@ import {
   receiptReceivedElement,
   receiptRequestElement,
 } from "./ChatMarkersPlugin"
-
-class FakeWebsocket {
-  private _status$ = new BehaviorSubject<ConnectionStatus>(ConnectionStatus.Open)
-  private _message$ = new Subject<string>()
-  public sent: string[] = []
-
-  get connectionStatus$() {
-    return this._status$.asObservable()
-  }
-
-  get message$() {
-    return this._message$.asObservable()
-  }
-
-  get isOpen() {
-    return this._status$.value === ConnectionStatus.Open
-  }
-
-  connect() {
-    this._status$.next(ConnectionStatus.Open)
-  }
-
-  send(data: string) {
-    this.sent.push(data)
-  }
-
-  close() {
-    this._status$.next(ConnectionStatus.Closed)
-  }
-
-  receive(xml: string) {
-    this._message$.next(xml)
-  }
-}
 
 describe("ChatMarkersPlugin (XEP-0333 & XEP-0184)", () => {
   it("builds marker & receipt elements and advertises features in DiscoPlugin", async () => {

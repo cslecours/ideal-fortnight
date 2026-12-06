@@ -300,6 +300,7 @@ describe("XMPPConnection", () => {
 
   it("aborts transport via websocket.abort() and retries reconnection after a failed attempt", async () => {
     vi.useFakeTimers()
+    const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0.5)
     try {
       const ws = new FakeWebsocket()
       const conn = new XMPPConnection(ws as unknown as Websocket)
@@ -332,17 +333,18 @@ describe("XMPPConnection", () => {
       conn.abort()
       expect(ws.abortedCount).toBe(1)
 
-      await vi.advanceTimersByTimeAsync(100)
+      await vi.advanceTimersToNextTimerAsync()
       await flushMicrotasks()
       expect(ws.connectCount).toBe(2)
 
       ws.failOnConnect = false
-      await vi.advanceTimersByTimeAsync(200)
+      await vi.advanceTimersToNextTimerAsync()
       await flushMicrotasks()
       expect(ws.connectCount).toBe(3)
 
       await conn.disconnect()
     } finally {
+      randomSpy.mockRestore()
       vi.useRealTimers()
     }
   })

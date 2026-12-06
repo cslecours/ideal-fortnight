@@ -154,8 +154,8 @@ export class ChatMarkersPlugin extends BaseXMPPPlugin {
       this.receiptListeners.add(options.onReceipt)
     }
 
-    this.registerFeature(options.disco, Namespaces.CHAT_MARKERS)
-    this.registerFeature(options.disco, Namespaces.RECEIPTS)
+    this.registerDiscoFeature(options.disco, Namespaces.CHAT_MARKERS)
+    this.registerDiscoFeature(options.disco, Namespaces.RECEIPTS)
 
     this.addCleanup(
       this.xmpp.on({ tagName: "message", xmlns: Namespaces.CLIENT }, (message) => {

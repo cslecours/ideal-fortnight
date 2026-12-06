@@ -131,7 +131,7 @@ export class AvatarPlugin extends BaseXMPPPlugin {
       this.listeners.add(options.onAvatarMetadata)
     }
 
-    this.registerFeature(options.disco ?? this.pubsub.disco, `${Namespaces.AVATAR_METADATA}+notify`)
+    this.registerDiscoFeature(options.disco ?? this.pubsub.disco, `${Namespaces.AVATAR_METADATA}+notify`)
 
     this.addCleanup(
       this.pubsub.onEvent(Namespaces.AVATAR_METADATA, (event) => {

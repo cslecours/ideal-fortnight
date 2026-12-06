@@ -125,7 +125,7 @@ export class OmemoPlugin extends BaseXMPPPlugin {
     this.trustPolicy = options.trustPolicy ?? "trust-on-first-use"
     this.fallbackBody = options.fallbackBody ?? DEFAULT_FALLBACK_BODY
 
-    this.registerFeature(this.disco ?? this.pubsub.disco, `${Namespaces.OMEMO_DEVICES}+notify`)
+    this.registerDiscoFeature(this.disco ?? this.pubsub.disco, `${Namespaces.OMEMO_DEVICES}+notify`)
 
     // Track remote PEP device-list updates
     this.addCleanup(

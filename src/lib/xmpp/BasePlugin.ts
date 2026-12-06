@@ -41,7 +41,7 @@ export abstract class BaseXMPPPlugin {
     this.cleanups.push(cleanup)
   }
 
-  protected registerFeature(disco: DiscoPlugin | undefined, feature: string): void {
+  protected registerDiscoFeature(disco: DiscoPlugin | undefined, feature: string): void {
     if (disco) {
       this.addCleanup(disco.registerFeature(feature))
     }

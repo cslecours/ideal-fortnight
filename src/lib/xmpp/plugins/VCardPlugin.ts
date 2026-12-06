@@ -149,7 +149,7 @@ export class VCardPlugin extends BaseXMPPPlugin {
     options: VCardPluginOptions = {}
   ) {
     super()
-    this.registerFeature(options.disco, Namespaces.VCARD_TEMP)
+    this.registerDiscoFeature(options.disco, Namespaces.VCARD_TEMP)
   }
 
   /**

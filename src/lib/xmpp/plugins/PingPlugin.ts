@@ -58,7 +58,7 @@ export class PingPlugin extends BaseXMPPPlugin {
     this.onPingCallback = options.onPing
     this.onTimeoutCallback = options.onTimeout
 
-    this.registerFeature(options.disco, Namespaces.PING)
+    this.registerDiscoFeature(options.disco, Namespaces.PING)
 
     // XEP-0199 §4.1: respond to incoming <ping xmlns="urn:xmpp:ping"/> IQ get with empty <iq type="result"/>
     this.addCleanup(this.connection.registerIqHandler({ type: "get", childTagName: "ping", xmlns: Namespaces.PING }, () => undefined))

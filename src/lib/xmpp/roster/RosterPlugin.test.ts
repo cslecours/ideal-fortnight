@@ -52,7 +52,10 @@ describe("Roster (RFC 6121 §2 & §3)", () => {
     const ws = new FakeWebsocket()
     const conn = new XMPPConnection(ws as unknown as Websocket)
     conn.jid = "alice@example.com/web"
-    conn.context = { domain: "example.com", features: [{ name: "ver", xmlns: Namespaces.ROSTER_VER, value: [] }] }
+    conn.context = {
+      domain: "example.com",
+      features: [{ name: "ver", xmlns: Namespaces.ROSTER_VER, value: [], element: parseXml(`<ver xmlns="${Namespaces.ROSTER_VER}"/>`) }],
+    }
 
     const roster = new Roster(conn)
     expect(roster.supportsVersioning()).toBe(true)
@@ -83,7 +86,10 @@ describe("Roster (RFC 6121 §2 & §3)", () => {
   it("preserves cached roster when server returns empty <iq type='result'/> for matching ver", async () => {
     const ws = new FakeWebsocket()
     const conn = new XMPPConnection(ws as unknown as Websocket)
-    conn.context = { domain: "example.com", features: [{ name: "ver", xmlns: Namespaces.ROSTER_VER, value: [] }] }
+    conn.context = {
+      domain: "example.com",
+      features: [{ name: "ver", xmlns: Namespaces.ROSTER_VER, value: [], element: parseXml(`<ver xmlns="${Namespaces.ROSTER_VER}"/>`) }],
+    }
 
     const roster = new Roster(conn, {
       version: "ver-9",

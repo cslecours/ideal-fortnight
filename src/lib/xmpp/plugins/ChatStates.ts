@@ -77,7 +77,7 @@ export class ChatStatesPlugin extends BaseXMPPPlugin {
       this.listeners.add(options.onChatState)
     }
 
-    this.registerFeature(this.disco, Namespaces.CHATSTATES)
+    this.registerDiscoFeature(this.disco, Namespaces.CHATSTATES)
 
     this.addCleanup(
       this.xmpp.on({ tagName: "message", xmlns: Namespaces.CLIENT }, (message) => {

@@ -117,7 +117,7 @@ export class BookmarksPlugin extends BaseXMPPPlugin {
       this.listeners.add(options.onBookmarksChange)
     }
 
-    this.registerFeature(options.disco ?? this.pubsub.disco, `${Namespaces.BOOKMARKS_NATIVE}+notify`)
+    this.registerDiscoFeature(options.disco ?? this.pubsub.disco, `${Namespaces.BOOKMARKS_NATIVE}+notify`)
 
     this.addCleanup(
       this.pubsub.onEvent(Namespaces.BOOKMARKS_NATIVE, (event) => {

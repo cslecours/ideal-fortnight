@@ -139,7 +139,7 @@ export {
   type MucRole,
   type MucRoomState,
 } from "./xmpp/muc/MucPlugin"
-export { MucSubPlugin } from "./xmpp/muc/MucSubPlugin"
+export { type MucSubEvent, type MucSubMessagePayload, MucSubPlugin, parseMucSubEvents } from "./xmpp/muc/MucSubPlugin"
 export {
   getRoomsSubscriptions,
   type MucSubSubscriptionType,
@@ -173,6 +173,13 @@ export {
   type OmemoStore,
   type OmemoTrustState,
 } from "./xmpp/omemo/OmemoStore"
+export {
+  createNodeFileOmemoStore,
+  IndexedDbOmemoStore,
+  type IndexedDbOmemoStoreOptions,
+  type OmemoSerializationBackend,
+  SerializedOmemoStore,
+} from "./xmpp/omemo/OmemoStorageAdapters"
 export {
   buildBundleElement,
   buildDeviceListElement,
@@ -271,6 +278,13 @@ export {
   type QueryResult,
 } from "./xmpp/plugins/MessageArchiveManagementPlugin"
 export { PingPlugin, type PingPluginOptions, pingElement } from "./xmpp/plugins/PingPlugin"
+export {
+  buildSoftwareVersionElement,
+  parseSoftwareVersion,
+  type SoftwareVersion,
+  SoftwareVersionPlugin,
+  type SoftwareVersionPluginOptions,
+} from "./xmpp/plugins/SoftwareVersionPlugin"
 export {
   incrementHandledCount,
   parseSmEnabled,

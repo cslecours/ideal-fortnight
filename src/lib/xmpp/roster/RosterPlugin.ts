@@ -113,6 +113,11 @@ export class RosterPlugin extends BaseXMPPPlugin {
     return hasFeature(this.xmpp.context.features, "ver", Namespaces.ROSTER_VER) !== null
   }
 
+  /** Return true if the server advertised RFC 6121 §3.4 subscription pre-approval (`urn:xmpp:features:pre-approval`). */
+  supportsPreApproval(): boolean {
+    return hasFeature(this.xmpp.context.features, "sub", Namespaces.PRE_APPROVAL) !== null
+  }
+
   getCacheSnapshot(): RosterCacheSnapshot {
     return {
       items: this.state.map((item) => ({ ...item, groups: [...item.groups] })),
@@ -176,6 +181,14 @@ export class RosterPlugin extends BaseXMPPPlugin {
 
   unauthorizeSubscription(jid: string, message?: string) {
     this.xmpp.sendPresence({ to: jid, type: "unsubscribed" }, message ? createElement("status", {}, message) : undefined)
+  }
+
+  /**
+   * RFC 6121 §3.4: Pre-approve a future presence subscription request from `jid`
+   * by sending `<presence to="bareJid" type="subscribed"/>`.
+   */
+  preApproveSubscription(jid: string): void {
+    this.xmpp.sendPresence({ to: getBareJidFromJid(jid), type: "subscribed" })
   }
 
   onRosterPush(callback: (item: RosterPushItem, roster: RosterItem[], version?: string) => void): () => void {

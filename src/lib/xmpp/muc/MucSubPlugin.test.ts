@@ -1,11 +1,11 @@
 import { BehaviorSubject, Subject } from "rxjs"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import type { Websocket } from "../../websocket/websocket"
 import { ConnectionStatus } from "../../websocket/websocket.models"
 import { parseXml } from "../../xml/parseXml"
 import { XMPPConnection } from "../XMPPConnection"
 import { StanzaError } from "../xmpp.errors"
-import { MucSubPlugin } from "./MucSubPlugin"
+import { MucSubPlugin, parseMucSubEvents } from "./MucSubPlugin"
 
 class FakeWebsocket {
   private _status$ = new BehaviorSubject<ConnectionStatus>(ConnectionStatus.Open)
@@ -97,6 +97,70 @@ describe("MucSubPlugin (urn:xmpp:mucsub:0)", () => {
     )
 
     await expect(promise).rejects.toBeInstanceOf(StanzaError)
+    mucSub.dispose()
+  })
+
+  it("unwraps inbound MucSub <event> messages and dispatches to onEvent listeners", () => {
+    const ws = new FakeWebsocket()
+    const conn = new XMPPConnection(ws as unknown as Websocket)
+    const mucSub = new MucSubPlugin(conn, { mucDomain: "conference.example.com" })
+
+    const onEvent = vi.fn()
+    mucSub.onEvent(onEvent)
+
+    // Standard ejabberd PubSub-wrapped MucSub message
+    ws.receive(
+      '<message xmlns="jabber:client" from="dev@conference.example.com" to="alice@example.com/web">' +
+        '<event xmlns="http://jabber.org/protocol/pubsub#event">' +
+        '<items node="urn:xmpp:mucsub:nodes:messages">' +
+        '<item id="item-42">' +
+        '<message xmlns="jabber:client" from="dev@conference.example.com/bob" to="alice@example.com" type="groupchat" id="m-1">' +
+        "<body>Hello via MucSub</body>" +
+        "</message>" +
+        "</item>" +
+        "</items>" +
+        "</event>" +
+        "</message>"
+    )
+
+    // Direct urn:xmpp:mucsub:0 event wrapper for subject node
+    const directEvents = parseMucSubEvents(
+      parseXml(
+        '<message xmlns="jabber:client" from="dev@conference.example.com" to="alice@example.com/web">' +
+          '<event xmlns="urn:xmpp:mucsub:0">' +
+          '<items node="urn:xmpp:mucsub:nodes:subject">' +
+          '<item id="subj-1">' +
+          '<message xmlns="jabber:client" from="dev@conference.example.com/admin" type="groupchat"><subject>Sprint 4</subject></message>' +
+          "</item>" +
+          "</items>" +
+          "</event>" +
+          "</message>"
+      )
+    )
+
+    expect(onEvent).toHaveBeenCalledTimes(1)
+    expect(onEvent.mock.calls[0][0]).toMatchObject({
+      roomJid: "dev@conference.example.com",
+      node: "messages",
+      itemId: "item-42",
+      message: {
+        from: "dev@conference.example.com/bob",
+        to: "alice@example.com",
+        id: "m-1",
+        type: "groupchat",
+        nick: "bob",
+        body: "Hello via MucSub",
+      },
+    })
+
+    expect(directEvents).toHaveLength(1)
+    expect(directEvents[0]).toMatchObject({
+      roomJid: "dev@conference.example.com",
+      node: "subject",
+      itemId: "subj-1",
+      message: { nick: "admin", subject: "Sprint 4" },
+    })
+
     mucSub.dispose()
   })
 })

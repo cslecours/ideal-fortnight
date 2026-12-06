@@ -58,6 +58,7 @@ export const Namespaces = {
   MUCSUB_NODES: "urn:xmpp:mucsub:nodes",
   // XMPP.Roster
   ROSTER_VER: "urn:xmpp:features:rosterver",
+  PRE_APPROVAL: "urn:xmpp:features:pre-approval",
   NICK: "http://jabber.org/protocol/nick",
   // XMPP.RSM
   RSM: "http://jabber.org/protocol/rsm",

@@ -1,5 +1,5 @@
 import { b64ToBytes, bytesToB64, utf8ToB64 } from "../../crypto/b64"
-import { digest, type HashAlgorithm, hmac, pbkdf2, randomBytes } from "../../crypto/crypto.ponyfill"
+import { constantTimeEqual, digest, type HashAlgorithm, hmac, pbkdf2, randomBytes, toUtf8Bytes } from "../../crypto/crypto.ponyfill"
 import { compareOctets } from "../disco/caps/capabilities"
 import { SASLError } from "../xmpp.errors"
 import type { AuthData } from "./auth.models"
@@ -22,15 +22,6 @@ const HASH_CONFIG: Record<ScramMechanism, { algorithm: HashAlgorithm; lengthByte
   "SCRAM-SHA-256": { algorithm: "SHA-256", lengthBytes: 32 },
 }
 
-const utf8Encoder = new TextEncoder()
-
-function toUtf8Bytes(str: string): Uint8Array<ArrayBuffer> {
-  const encoded = utf8Encoder.encode(str)
-  const copy = new Uint8Array(new ArrayBuffer(encoded.byteLength))
-  copy.set(encoded)
-  return copy
-}
-
 function escapeSaslName(name: string): string {
   return name.replaceAll("=", "=3D").replaceAll(",", "=2C")
 }
@@ -41,17 +32,6 @@ function xorBytes(a: Uint8Array, b: Uint8Array): Uint8Array<ArrayBuffer> {
     out[i] = a[i] ^ b[i]
   }
   return out
-}
-
-function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) {
-    return false
-  }
-  let diff = 0
-  for (let i = 0; i < a.length; i++) {
-    diff |= a[i] ^ b[i]
-  }
-  return diff === 0
 }
 
 function parseScramAttributes(message: string): Record<string, string> {

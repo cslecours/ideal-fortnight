@@ -1,43 +1,14 @@
-import { getCrypto, randomBytes } from "../../crypto/crypto.ponyfill"
+import { concatBytes, constantTimeEqual, getCrypto, hmac, randomBytes, toArrayBufferBytes, toUtf8Bytes } from "../../crypto/crypto.ponyfill"
 import type { OmemoKeyPair, OmemoPreKeyRecord, OmemoSignedPreKeyRecord, OmemoStore } from "./OmemoStore"
 import type { OmemoBundle } from "./omemoElements"
 
 // XEP-0384 §4.3 OMEMO 2 Payload Encryption (HKDF-SHA-256 + AES-256-CBC + HMAC-SHA-256)
 // + Pluggable OmemoCryptoEngine interface & built-in WebCrypto (X25519 / Ed25519 / AES-GCM) engine.
 
-const utf8Encoder = new TextEncoder()
-const OMEMO_PAYLOAD_INFO = toArrayBufferBytes(utf8Encoder.encode("OMEMO Payload"))
+const OMEMO_PAYLOAD_INFO = toUtf8Bytes("OMEMO Payload")
 const OMEMO_PAYLOAD_SALT = new Uint8Array(new ArrayBuffer(32))
-const KEX_HKDF_INFO = toArrayBufferBytes(utf8Encoder.encode("OMEMO2-WebCrypto-KEX"))
+const KEX_HKDF_INFO = toUtf8Bytes("OMEMO2-WebCrypto-KEX")
 const KEX_HKDF_SALT = new Uint8Array(new ArrayBuffer(32))
-
-function toArrayBufferBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
-  const copy = new Uint8Array(new ArrayBuffer(bytes.byteLength))
-  copy.set(bytes)
-  return copy
-}
-
-function concatBytes(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
-  const total = parts.reduce((sum, p) => sum + p.byteLength, 0)
-  const out = new Uint8Array(new ArrayBuffer(total))
-  let offset = 0
-  for (const part of parts) {
-    out.set(part, offset)
-    offset += part.byteLength
-  }
-  return out
-}
-
-function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) {
-    return false
-  }
-  let diff = 0
-  for (let i = 0; i < a.length; i++) {
-    diff |= a[i] ^ b[i]
-  }
-  return diff === 0
-}
 
 async function hkdfSha256(
   ikm: Uint8Array<ArrayBuffer>,
@@ -72,8 +43,7 @@ export async function encryptOmemoPayload(plaintext: Uint8Array): Promise<{
   const aesKey = await webCrypto.subtle.importKey("raw", encKeyBytes, { name: "AES-CBC" }, false, ["encrypt"])
   const ciphertext = new Uint8Array(await webCrypto.subtle.encrypt({ name: "AES-CBC", iv }, aesKey, toArrayBufferBytes(plaintext)))
 
-  const hmacKey = await webCrypto.subtle.importKey("raw", authKeyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"])
-  const fullTag = new Uint8Array(await webCrypto.subtle.sign("HMAC", hmacKey, ciphertext))
+  const fullTag = await hmac("SHA-256", authKeyBytes, ciphertext)
   const truncatedTag = fullTag.subarray(0, 16)
 
   return {
@@ -100,8 +70,7 @@ export async function decryptOmemoPayload(ciphertext: Uint8Array, keyAndTag: Uin
   const iv = toArrayBufferBytes(derived.subarray(64, 80))
 
   const cipherBuf = toArrayBufferBytes(ciphertext)
-  const hmacKey = await webCrypto.subtle.importKey("raw", authKeyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"])
-  const computedFullTag = new Uint8Array(await webCrypto.subtle.sign("HMAC", hmacKey, cipherBuf))
+  const computedFullTag = await hmac("SHA-256", authKeyBytes, cipherBuf)
   const computedTag = computedFullTag.subarray(0, 16)
 
   if (!constantTimeEqual(computedTag, expectedTag)) {

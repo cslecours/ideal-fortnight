@@ -75,7 +75,7 @@ const DEFAULT_FALLBACK_BODY = "I sent you an OMEMO encrypted message but your cl
 
 const PEP_OPEN_PUBLISH_OPTIONS = {
   "pubsub#access_model": "open",
-  "pubsub#persist_items": "true",
+  "pubsub#persist_items": true,
   "pubsub#max_items": "1",
 }
 
@@ -155,8 +155,8 @@ export class OmemoPlugin extends BaseXMPPPlugin {
 
   /**
    * Ensure local device ID, identity keypair, signed prekey, and one-time prekeys exist in the store,
-   * publish our bundle to PEP (`urn:xmpp:omemo:2:bundles:{deviceId}`), and announce our device in
-   * our own PEP device list (`urn:xmpp:omemo:2:devices`).
+   * publish our bundle to PEP (`urn:xmpp:omemo:2:bundles` with item ID `deviceId`), and announce our
+   * device in our own PEP device list (`urn:xmpp:omemo:2:devices`).
    */
   async initialize(): Promise<{ deviceId: number; bundle: OmemoBundle }> {
     let deviceId = await this.store.getLocalDeviceId()
@@ -214,7 +214,7 @@ export class OmemoPlugin extends BaseXMPPPlugin {
   }
 
   async publishBundle(deviceId: number, bundle: OmemoBundle): Promise<void> {
-    await this.pubsub.publish(`${Namespaces.OMEMO_BUNDLES}`, String(deviceId), buildBundleElement(bundle), PEP_OPEN_PUBLISH_OPTIONS)
+    await this.pubsub.publish(Namespaces.OMEMO_BUNDLES, String(deviceId), buildBundleElement(bundle), PEP_OPEN_PUBLISH_OPTIONS)
   }
 
   async publishDeviceList(devices: OmemoDeviceInfo[]): Promise<void> {

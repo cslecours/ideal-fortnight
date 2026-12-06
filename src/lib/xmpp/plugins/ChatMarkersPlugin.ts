@@ -3,6 +3,7 @@ import { isElement } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
 import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
 import type { DiscoPlugin } from "../disco/DiscoPlugin"
+import { storeHint } from "../extensions/hints"
 import { Namespaces } from "../namespaces"
 import type { XMPPPluginAPI } from "../XMPP.api"
 
@@ -188,7 +189,7 @@ export class ChatMarkersPlugin extends BaseXMPPPlugin {
   sendMarker(to: string, type: ChatMarkerType, messageId: string, messageType = "chat"): void {
     const children: XmlElement[] = [chatMarkerElement(type, messageId)]
     if (type === "displayed") {
-      children.push(h("store", { xmlns: Namespaces.HINTS }))
+      children.push(storeHint())
     }
     this.xmpp.sendMessage({ to, type: messageType }, children)
   }

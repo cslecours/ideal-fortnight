@@ -13,7 +13,7 @@ if (needsNodeShim) {
   xmldom = (await import(/* @vite-ignore */ pkg)) as XmlDomModule
 }
 
-export const getDummyXMLDomDocument = (): Document => {
+export function getXmlDocument(): Document {
   if (typeof globalThis.document !== "undefined" && typeof globalThis.document.implementation !== "undefined") {
     return globalThis.document.implementation.createDocument(null, null)
   }
@@ -33,7 +33,7 @@ export function getXmlSerializer(): XMLSerializer {
   return new xmldom.XMLSerializer() as unknown as XMLSerializer
 }
 
-export function getXMLParser(): DOMParser {
+export function getXmlParser(): DOMParser {
   if (typeof globalThis.DOMParser !== "undefined") {
     return new globalThis.DOMParser()
   }

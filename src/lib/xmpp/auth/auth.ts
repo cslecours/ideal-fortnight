@@ -4,11 +4,9 @@ import { Namespaces } from "../namespaces"
 import type { XMPPPluginAPI } from "../XMPP.api"
 import { SASLError } from "../xmpp.errors"
 import type { AuthData } from "./auth.models"
-import { anonymousAuthChallenge, plainAuthChallenge, xOauth2Challenge } from "./sasl"
+import { anonymousAuthChallenge, plainAuthChallenge, SASL_MECHANISM_PREFERENCE, xOauth2Challenge } from "./sasl"
 import { createScramSession, type ScramDowngradeProtectionOptions, type ScramMechanism } from "./scram"
 import { authResponseStanza, authStanza } from "./xmlAuthMessages"
-
-const MECHANISM_PREFERENCE = ["SCRAM-SHA-256", "SCRAM-SHA-1", "PLAIN", "X-OAUTH2"] as const
 
 type SaslReply = { type: "success"; data?: string } | { type: "challenge"; data: string }
 
@@ -27,7 +25,7 @@ function parseSaslReply(element: Element): SaslReply | null {
   if (element.tagName === "challenge") {
     return { type: "challenge", data: element.textContent ?? "" }
   }
-  throw new Error(`Not supported ${element.tagName}`)
+  return null
 }
 
 export interface DoAuthOptions {
@@ -83,7 +81,7 @@ export async function doAuth(xmpp: XMPPPluginAPI, mechanisms: string[], auth: Au
     "X-OAUTH2": xOauth2Challenge,
   }
 
-  const selected = MECHANISM_PREFERENCE.find((m) => mechanisms.includes(m))
+  const selected = SASL_MECHANISM_PREFERENCE.find((m) => mechanisms.includes(m))
   if (!selected) {
     throw new SASLError("no-supported-mechanism")
   }

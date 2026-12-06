@@ -1,3 +1,4 @@
+import { toArrayBufferBytes } from "../../crypto/crypto.ponyfill"
 import { createElement as h } from "../../xml/createElement"
 import { isElement } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
@@ -248,14 +249,7 @@ export class HttpUploadPlugin extends BaseXMPPPlugin {
       "Content-Type": contentType,
     }
 
-    let body: BodyInit
-    if (file instanceof Uint8Array) {
-      const copy = new Uint8Array(new ArrayBuffer(file.byteLength))
-      copy.set(file)
-      body = copy
-    } else {
-      body = file
-    }
+    const body: BodyInit = file instanceof Uint8Array ? toArrayBufferBytes(file) : file
 
     const response = await fetchFn(slot.putUrl, {
       method: "PUT",

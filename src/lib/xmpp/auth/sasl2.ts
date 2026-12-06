@@ -1,5 +1,5 @@
 import { b64ToBytes, b64ToUtf8, bytesToB64, utf8ToB64 } from "../../crypto/b64"
-import { type HashAlgorithm, hmac } from "../../crypto/crypto.ponyfill"
+import { concatBytes, constantTimeEqual, type HashAlgorithm, hmac, toUtf8Bytes } from "../../crypto/crypto.ponyfill"
 import { createElement as h } from "../../xml/createElement"
 import { isElement } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
@@ -11,7 +11,7 @@ import type { featureDetection } from "../stream/featureDetection"
 import type { XMPPPluginAPI } from "../XMPP.api"
 import { SASLError } from "../xmpp.errors"
 import type { AuthData } from "./auth.models"
-import { anonymousAuthChallenge, plainAuthChallenge, xOauth2Challenge } from "./sasl"
+import { anonymousAuthChallenge, plainAuthChallenge, SASL_MECHANISM_PREFERENCE, xOauth2Challenge } from "./sasl"
 import { createScramSession, type ScramMechanism } from "./scram"
 
 // XEP-0388: Extensible SASL Profile (SASL 2) — https://xmpp.org/extensions/xep-0388.html
@@ -21,38 +21,10 @@ import { createScramSession, type ScramMechanism } from "./scram"
 export type FastMechanism = "HT-SHA-256-NONE" | "HT-SHA-1-NONE"
 
 const FAST_MECHANISM_PREFERENCE: readonly FastMechanism[] = ["HT-SHA-256-NONE", "HT-SHA-1-NONE"]
-const SASL2_MECHANISM_PREFERENCE = ["SCRAM-SHA-256", "SCRAM-SHA-1", "PLAIN", "X-OAUTH2"] as const
 
 const FAST_HASH_ALGORITHM: Record<FastMechanism, HashAlgorithm> = {
   "HT-SHA-256-NONE": "SHA-256",
   "HT-SHA-1-NONE": "SHA-1",
-}
-
-const utf8Encoder = new TextEncoder()
-
-function toUtf8Bytes(str: string): Uint8Array<ArrayBuffer> {
-  const encoded = utf8Encoder.encode(str)
-  const copy = new Uint8Array(new ArrayBuffer(encoded.byteLength))
-  copy.set(encoded)
-  return copy
-}
-
-function concatBytes(a: Uint8Array, b: Uint8Array): Uint8Array<ArrayBuffer> {
-  const out = new Uint8Array(new ArrayBuffer(a.byteLength + b.byteLength))
-  out.set(a, 0)
-  out.set(b, a.byteLength)
-  return out
-}
-
-function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) {
-    return false
-  }
-  let diff = 0
-  for (let i = 0; i < a.length; i++) {
-    diff |= a[i] ^ b[i]
-  }
-  return diff === 0
 }
 
 export interface Sasl2InlineCapabilities {
@@ -403,7 +375,7 @@ export async function doSasl2Auth(
     selectedMechanism = "ANONYMOUS"
     initialResponseB64 = anonymousAuthChallenge(auth)
   } else {
-    selectedMechanism = SASL2_MECHANISM_PREFERENCE.find((m) => sasl2Feature.mechanisms.includes(m))
+    selectedMechanism = SASL_MECHANISM_PREFERENCE.find((m) => sasl2Feature.mechanisms.includes(m))
     if (!selectedMechanism) {
       throw new SASLError("no-supported-mechanism")
     }

@@ -1,3 +1,7 @@
+import { bytesToB64 } from "./b64"
+
+const utf8Encoder = new TextEncoder()
+
 export async function getCrypto(): Promise<Crypto> {
   if (typeof globalThis.crypto !== "undefined") {
     return globalThis.crypto
@@ -7,41 +11,45 @@ export async function getCrypto(): Promise<Crypto> {
   return nodeCrypto.webcrypto as Crypto
 }
 
-function str2ab(str: string): Uint8Array<ArrayBuffer> {
-  const encoded = new TextEncoder().encode(str)
-  const copy = new Uint8Array(new ArrayBuffer(encoded.byteLength))
-  copy.set(encoded)
+export function toArrayBufferBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  const copy = new Uint8Array(new ArrayBuffer(bytes.byteLength))
+  copy.set(bytes)
   return copy
 }
 
-// https://github.com/niklasvh/base64-arraybuffer
-const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-export const ab2str = (arraybuffer: ArrayBuffer): string => {
-  const bytes = new Uint8Array(arraybuffer)
-  const len = bytes.length
-  let base64 = ""
-
-  for (let i = 0; i < len; i += 3) {
-    base64 += chars[bytes[i] >> 2]
-    base64 += chars[((bytes[i] & 3) << 4) | (bytes[i + 1] >> 4)]
-    base64 += chars[((bytes[i + 1] & 15) << 2) | (bytes[i + 2] >> 6)]
-    base64 += chars[bytes[i + 2] & 63]
-  }
-
-  if (len % 3 === 2) {
-    base64 = `${base64.substring(0, base64.length - 1)}=`
-  } else if (len % 3 === 1) {
-    base64 = `${base64.substring(0, base64.length - 2)}==`
-  }
-
-  return base64
+export function toUtf8Bytes(str: string): Uint8Array<ArrayBuffer> {
+  return toArrayBufferBytes(utf8Encoder.encode(str))
 }
+
+export function concatBytes(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
+  const total = parts.reduce((sum, p) => sum + p.byteLength, 0)
+  const out = new Uint8Array(new ArrayBuffer(total))
+  let offset = 0
+  for (const part of parts) {
+    out.set(part, offset)
+    offset += part.byteLength
+  }
+  return out
+}
+
+export function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) {
+    return false
+  }
+  let diff = 0
+  for (let i = 0; i < a.length; i++) {
+    diff |= a[i] ^ b[i]
+  }
+  return diff === 0
+}
+
+export const ab2str = (arraybuffer: ArrayBuffer): string => bytesToB64(new Uint8Array(arraybuffer))
 
 export type HashAlgorithm = "SHA-1" | "SHA-256"
 
 export const sha1 = async (str: string) => {
   const webCrypto = await getCrypto()
-  return ab2str(await webCrypto.subtle.digest("SHA-1", str2ab(str)))
+  return ab2str(await webCrypto.subtle.digest("SHA-1", toUtf8Bytes(str)))
 }
 
 export async function digest(algorithm: HashAlgorithm, data: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {

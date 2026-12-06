@@ -1,11 +1,11 @@
-import { getDummyXMLDomDocument, getXmlSerializer } from "./shims"
+import { getXmlDocument, getXmlSerializer } from "./shims"
 import type { XmlNode } from "./xmlElement"
 
 const XMLNS_NS = "http://www.w3.org/2000/xmlns/"
 
 export function createDocumentElement(
   stanza: XmlNode,
-  doc = getDummyXMLDomDocument(),
+  doc = getXmlDocument(),
   parentNs: string | null = null
 ): Element | Text | (Element | Text)[] {
   if (typeof stanza === "string") {
@@ -51,7 +51,7 @@ export function createDocumentElement(
 }
 
 export function render(stanza: XmlNode) {
-  const doc = getDummyXMLDomDocument()
+  const doc = getXmlDocument()
   const serializer = getXmlSerializer()
 
   const result = createDocumentElement(stanza, doc)

@@ -1,11 +1,11 @@
-import { getXMLParser } from "./shims"
+import { getXmlParser } from "./shims"
 
 let _parser: DOMParser | undefined
 function getDomParser(): DOMParser {
-  if (_parser) {
-    return _parser
+  if (!_parser) {
+    _parser = getXmlParser()
   }
-  return (_parser = getXMLParser())
+  return _parser
 }
 
 export function parseXml(xml: string): Element {

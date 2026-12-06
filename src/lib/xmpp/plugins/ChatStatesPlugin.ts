@@ -3,6 +3,7 @@ import { findChildElement, isElement } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
 import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
 import type { DiscoPlugin } from "../disco/DiscoPlugin"
+import { noStoreHint } from "../extensions/hints"
 import { getBareJidFromJid } from "../jid"
 import { Namespaces } from "../namespaces"
 import type { XMPPPluginAPI } from "../XMPP.api"
@@ -132,7 +133,7 @@ export class ChatStatesPlugin extends BaseXMPPPlugin {
     }
     const children: XmlElement[] = [chatStateElement(notification)]
     if (this.includeNoStoreHint) {
-      children.push(createElement("no-store", { xmlns: Namespaces.HINTS }))
+      children.push(noStoreHint())
     }
     this.xmpp.sendMessage({ to: jid, type }, children)
     return true

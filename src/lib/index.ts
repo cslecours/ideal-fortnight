@@ -288,14 +288,9 @@ export {
 } from "./xmpp/plugins/PubSubPlugin"
 export {
   buildSoftwareVersionElement,
-  buildSoftwareVersionElement,
-  parseSoftwareVersion,
   parseSoftwareVersion,
   type SoftwareVersion,
-  type SoftwareVersion,
   SoftwareVersionPlugin,
-  SoftwareVersionPlugin,
-  type SoftwareVersionPluginOptions,
   type SoftwareVersionPluginOptions,
 } from "./xmpp/plugins/SoftwareVersionPlugin"
 export {

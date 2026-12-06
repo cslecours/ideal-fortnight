@@ -1,10 +1,10 @@
 import { createElement as h } from "../../xml/createElement"
 import { isElement } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
+import { BaseXMPPPlugin } from "../BasePlugin"
 import type { DiscoPlugin } from "../disco/discoPlugin"
 import { Namespaces } from "../namespaces"
 import type { XMPPPluginAPI } from "../XMPP.api"
-import { detectErrors } from "../xmpp.errors"
 
 // XEP-0054: vcard-temp — https://xmpp.org/extensions/xep-0054.html
 
@@ -143,14 +143,13 @@ export function buildVCardElement(vcard: VCard): XmlElement {
   return h("vCard", { xmlns: Namespaces.VCARD_TEMP }, children.length > 0 ? children : undefined)
 }
 
-export class VCardTempPlugin {
+export class VCardTempPlugin extends BaseXMPPPlugin {
   constructor(
     private xmpp: XMPPPluginAPI,
     options: VCardPluginOptions = {}
   ) {
-    if (options.disco) {
-      void options.disco.addFeature(Namespaces.VCARD_TEMP)
-    }
+    super()
+    this.registerFeature(options.disco, Namespaces.VCARD_TEMP)
   }
 
   /**
@@ -158,7 +157,6 @@ export class VCardTempPlugin {
    */
   async retrieveInfo(to?: string): Promise<VCard | null> {
     const result = await this.xmpp.sendIq("get", to ? { to } : {}, h("vCard", { xmlns: Namespaces.VCARD_TEMP }))
-    detectErrors(result)
 
     const vCard = Array.from(result.childNodes).find((n): n is Element => isElement(n) && n.tagName.toLowerCase() === "vcard")
     if (vCard) {
@@ -171,7 +169,6 @@ export class VCardTempPlugin {
    * Publish or update your own vCard via XEP-0054 `iq set`.
    */
   async setInfo(vcard: VCard): Promise<void> {
-    const result = await this.xmpp.sendIq("set", {}, buildVCardElement(vcard))
-    detectErrors(result)
+    await this.xmpp.sendIq("set", {}, buildVCardElement(vcard))
   }
 }

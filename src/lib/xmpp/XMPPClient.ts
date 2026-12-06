@@ -1,6 +1,6 @@
 import type { Websocket } from "../websocket/websocket"
 import { createElement } from "../xml/createElement"
-import { isElement } from "../xml/parseXml"
+import { findChildElement, getChildText } from "../xml/parseXml"
 import type { XmlElement, XmlNode } from "../xml/xmlElement"
 import { DiscoPlugin, type DiscoPluginOptions } from "./disco/discoPlugin"
 import { type DelayInfo, parseDelay } from "./extensions/delay"
@@ -60,15 +60,6 @@ export interface XMPPClientOptions {
 
 const DEFAULT_DEDUPE_CACHE_SIZE = 500
 
-function hasChildElement(parent: Element, tagName: string, xmlns: string): boolean {
-  return Array.from(parent.childNodes).some((n) => isElement(n) && n.tagName === tagName && n.getAttribute("xmlns") === xmlns)
-}
-
-function getDirectChildText(parent: Element, tagName: string): string | undefined {
-  const el = Array.from(parent.childNodes).find((n): n is Element => isElement(n) && n.tagName === tagName)
-  return el?.textContent ?? undefined
-}
-
 /**
  * Convenience helper to adapt a standalone plugin class or setup callback into an `XMPPPlugin`.
  */
@@ -115,7 +106,7 @@ export class XMPPClient {
 
   private plugins = new Map<string, XMPPPlugin>()
   private pluginOrder: string[] = []
-  private featureRefCounts = new Map<string, number>()
+  private pluginFeatureCleanups = new Map<string, Array<() => void>>()
   private messageListeners = new Set<(message: ClientMessage) => void>()
   private seenMessageKeys = new Set<string>()
   private readonly dedupeCacheSize: number
@@ -172,13 +163,11 @@ export class XMPPClient {
     }
 
     if (plugin.features) {
+      const featureCleanups: Array<() => void> = []
       for (const feature of new Set(plugin.features)) {
-        const count = this.featureRefCounts.get(feature) ?? 0
-        this.featureRefCounts.set(feature, count + 1)
-        if (count === 0) {
-          void this.disco.addFeature(feature)
-        }
+        featureCleanups.push(this.disco.registerFeature(feature))
       }
+      this.pluginFeatureCleanups.set(plugin.name, featureCleanups)
     }
 
     return this
@@ -210,16 +199,12 @@ export class XMPPClient {
       this.pluginOrder.splice(idx, 1)
     }
 
-    if (plugin.features) {
-      for (const feature of new Set(plugin.features)) {
-        const count = this.featureRefCounts.get(feature) ?? 0
-        if (count <= 1) {
-          this.featureRefCounts.delete(feature)
-          void this.disco.removeFeature(feature)
-        } else {
-          this.featureRefCounts.set(feature, count - 1)
-        }
+    const featureCleanups = this.pluginFeatureCleanups.get(name)
+    if (featureCleanups) {
+      for (const release of featureCleanups) {
+        release()
       }
+      this.pluginFeatureCleanups.delete(name)
     }
 
     plugin.dispose?.()
@@ -307,7 +292,12 @@ export class XMPPClient {
     }
     this.plugins.clear()
     this.pluginOrder = []
-    this.featureRefCounts.clear()
+    for (const featureCleanups of this.pluginFeatureCleanups.values()) {
+      for (const release of featureCleanups) {
+        release()
+      }
+    }
+    this.pluginFeatureCleanups.clear()
 
     for (const cleanup of this.cleanups) {
       cleanup()
@@ -317,6 +307,7 @@ export class XMPPClient {
     this.seenMessageKeys.clear()
 
     this.disco.dispose()
+    await this.connection.disconnect()
     await this.connection.unsubscribe()
   }
 
@@ -343,14 +334,16 @@ export class XMPPClient {
 
   private classifyMessage(el: Element): ClientMessage | undefined {
     // Skip MAM archive result wrappers and PubSub event notifications; those are handled by their plugins.
-    if (hasChildElement(el, "result", Namespaces.MAM) || hasChildElement(el, "event", Namespaces.PUBSUB_EVENT)) {
+    if (findChildElement(el, "result", Namespaces.MAM) || findChildElement(el, "event", Namespaces.PUBSUB_EVENT)) {
       return undefined
     }
 
     const ownBareJid = this.connection.jid ? getBareJidFromJid(this.connection.jid) : undefined
 
     // Check XEP-0280 Message Carbons (including rejecting spoofed carbon envelopes)
-    const hasCarbonWrapper = hasChildElement(el, "sent", Namespaces.CARBONS) || hasChildElement(el, "received", Namespaces.CARBONS)
+    const hasCarbonWrapper = Boolean(
+      findChildElement(el, "sent", Namespaces.CARBONS) || findChildElement(el, "received", Namespaces.CARBONS)
+    )
     if (hasCarbonWrapper) {
       if (!ownBareJid) {
         return undefined
@@ -362,7 +355,7 @@ export class XMPPClient {
       const inner = carbon.message
       const { originId } = parseStanzaIds(inner)
       const stanzaId = getTrustedStanzaId(inner, ownBareJid)
-      const subject = getDirectChildText(inner, "subject")
+      const subject = getChildText(inner, "subject")
       const delay = carbon.delay ?? parseDelay(inner)
       return {
         source: carbon.direction === "sent" ? "carbon-sent" : "carbon-received",
@@ -383,8 +376,8 @@ export class XMPPClient {
     const from = el.getAttribute("from") ?? undefined
     const to = el.getAttribute("to") ?? undefined
     const id = el.getAttribute("id") ?? undefined
-    const body = getDirectChildText(el, "body")
-    const subject = getDirectChildText(el, "subject")
+    const body = getChildText(el, "body")
+    const subject = getChildText(el, "subject")
     const delay = parseDelay(el)
     const { originId } = parseStanzaIds(el)
 

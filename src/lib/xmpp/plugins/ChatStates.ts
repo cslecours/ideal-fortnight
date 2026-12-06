@@ -1,6 +1,7 @@
 import { createElement } from "../../xml/createElement"
-import { isElement } from "../../xml/parseXml"
+import { findChildElement, isElement } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
 import { capabilitiesCache } from "../disco/caps/capabilitiesCache"
 import type { DiscoPlugin } from "../disco/discoPlugin"
 import { getBareJidFromJid } from "../jid"
@@ -57,10 +58,9 @@ export function parseChatState(message: Element): ChatState | undefined {
   return el ? (el.tagName as ChatState) : undefined
 }
 
-export class ChatStatesPlugin {
-  private listeners = new Set<(event: ChatStateEvent) => void>()
+export class ChatStatesPlugin extends BaseXMPPPlugin {
+  private listeners = new ListenerSet<[event: ChatStateEvent]>()
   private observedPeers = new Set<string>()
-  private cleanups: Array<() => void> = []
   private readonly disco?: DiscoPlugin
   private readonly checkPeerSupport: boolean
   private readonly includeNoStoreHint: boolean
@@ -69,6 +69,7 @@ export class ChatStatesPlugin {
     private xmpp: XMPPPluginAPI,
     options: ChatStatesPluginOptions = {}
   ) {
+    super()
     this.disco = options.disco
     this.checkPeerSupport = options.checkPeerSupport ?? false
     this.includeNoStoreHint = options.includeNoStoreHint ?? true
@@ -77,11 +78,9 @@ export class ChatStatesPlugin {
       this.listeners.add(options.onChatState)
     }
 
-    if (this.disco) {
-      void this.disco.addFeature(Namespaces.CHATSTATES)
-    }
+    this.registerFeature(this.disco, Namespaces.CHATSTATES)
 
-    this.cleanups.push(
+    this.addCleanup(
       this.xmpp.on({ tagName: "message", xmlns: Namespaces.CLIENT }, (message) => {
         const state = parseChatState(message)
         if (!state) {
@@ -96,7 +95,7 @@ export class ChatStatesPlugin {
         this.observedPeers.add(from)
         this.observedPeers.add(getBareJidFromJid(from))
 
-        const hasBody = Array.from(message.childNodes).some((n) => isElement(n) && n.tagName === "body")
+        const hasBody = Boolean(findChildElement(message, "body"))
         const type = message.getAttribute("type") ?? undefined
         const event: ChatStateEvent = {
           from,
@@ -105,9 +104,7 @@ export class ChatStatesPlugin {
           hasBody,
           raw: message,
         }
-        for (const listener of this.listeners) {
-          listener(event)
-        }
+        this.listeners.emit(event)
       })
     )
   }
@@ -168,17 +165,10 @@ export class ChatStatesPlugin {
   }
 
   onChatState(callback: (event: ChatStateEvent) => void): () => void {
-    this.listeners.add(callback)
-    return () => {
-      this.listeners.delete(callback)
-    }
+    return this.listeners.add(callback)
   }
 
-  dispose(): void {
-    for (const cleanup of this.cleanups) {
-      cleanup()
-    }
-    this.cleanups = []
+  protected override onDispose(): void {
     this.listeners.clear()
     this.observedPeers.clear()
   }

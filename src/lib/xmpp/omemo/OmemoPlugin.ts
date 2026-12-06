@@ -1,6 +1,7 @@
 import { createElement as h } from "../../xml/createElement"
-import { isElement } from "../../xml/parseXml"
+import { findChildElement } from "../../xml/parseXml"
 import type { XmlElement, XmlNode } from "../../xml/xmlElement"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
 import type { DiscoPlugin } from "../disco/discoPlugin"
 import { EME_NAMESPACES, emeElement } from "../extensions/eme"
 import { storeHint } from "../extensions/hints"
@@ -96,7 +97,7 @@ function randomPadding(): string {
   return out
 }
 
-export class OmemoPlugin {
+export class OmemoPlugin extends BaseXMPPPlugin {
   public readonly store: OmemoStore
   public readonly engine: OmemoCryptoEngine
 
@@ -107,15 +108,15 @@ export class OmemoPlugin {
   private readonly fallbackBody: string
   private localDeviceId?: number
   private bundleCache = new Map<string, OmemoBundle>()
-  private messageListeners = new Set<(message: DecryptedOmemoMessage) => void>()
-  private deviceListListeners = new Set<(bareJid: string, devices: OmemoDeviceInfo[]) => void>()
-  private cleanups: Array<() => void> = []
+  private messageListeners = new ListenerSet<[message: DecryptedOmemoMessage]>()
+  private deviceListListeners = new ListenerSet<[bareJid: string, devices: OmemoDeviceInfo[]]>()
 
   constructor(
     private xmpp: XMPPPluginAPI,
     private pubsub: PubSubPlugin,
     options: OmemoPluginOptions = {}
   ) {
+    super()
     this.store = options.store ?? new InMemoryOmemoStore()
     this.engine = options.engine ?? new WebCryptoOmemoEngine()
     this.disco = options.disco
@@ -124,12 +125,10 @@ export class OmemoPlugin {
     this.trustPolicy = options.trustPolicy ?? "trust-on-first-use"
     this.fallbackBody = options.fallbackBody ?? DEFAULT_FALLBACK_BODY
 
-    if (this.disco) {
-      void this.disco.addFeature(`${Namespaces.OMEMO_DEVICES}+notify`)
-    }
+    this.registerFeature(this.disco ?? this.pubsub.disco, `${Namespaces.OMEMO_DEVICES}+notify`)
 
     // Track remote PEP device-list updates
-    this.cleanups.push(
+    this.addCleanup(
       this.pubsub.onEvent(Namespaces.OMEMO_DEVICES, (event) => {
         if (event.type !== "items" || !event.from) return
         const bareJid = getBareJidFromJid(event.from)
@@ -137,15 +136,13 @@ export class OmemoPlugin {
         if (!latestItem?.payload) return
         const devices = parseDeviceListElement(latestItem.payload)
         void this.store.saveDeviceList(bareJid, devices).then(() => {
-          for (const listener of this.deviceListListeners) {
-            listener(bareJid, devices)
-          }
+          this.deviceListListeners.emit(bareJid, devices)
         })
       })
     )
 
     // Listen for inbound encrypted messages (live and XEP-0280 Carbons)
-    this.cleanups.push(
+    this.addCleanup(
       this.xmpp.on({ tagName: "message", xmlns: Namespaces.CLIENT }, (el) => {
         void this.handleInboundMessage(el)
       })
@@ -441,24 +438,14 @@ export class OmemoPlugin {
   }
 
   onEncryptedMessage(callback: (message: DecryptedOmemoMessage) => void): () => void {
-    this.messageListeners.add(callback)
-    return () => {
-      this.messageListeners.delete(callback)
-    }
+    return this.messageListeners.add(callback)
   }
 
   onDeviceListUpdate(callback: (bareJid: string, devices: OmemoDeviceInfo[]) => void): () => void {
-    this.deviceListListeners.add(callback)
-    return () => {
-      this.deviceListListeners.delete(callback)
-    }
+    return this.deviceListListeners.add(callback)
   }
 
-  dispose(): void {
-    for (const cleanup of this.cleanups) {
-      cleanup()
-    }
-    this.cleanups = []
+  protected override onDispose(): void {
     this.messageListeners.clear()
     this.deviceListListeners.clear()
     this.bundleCache.clear()
@@ -474,10 +461,7 @@ export class OmemoPlugin {
     const targetMessage = carbon ? carbon.message : el
 
     // Quick check before running crypto
-    const hasEncrypted = Array.from(targetMessage.childNodes).some(
-      (n) => isElement(n) && n.tagName === "encrypted" && n.getAttribute("xmlns") === Namespaces.OMEMO
-    )
-    if (!hasEncrypted) {
+    if (!findChildElement(targetMessage, "encrypted", Namespaces.OMEMO)) {
       return
     }
 
@@ -486,9 +470,7 @@ export class OmemoPlugin {
       if (!decrypted) {
         return
       }
-      for (const listener of this.messageListeners) {
-        listener(decrypted)
-      }
+      this.messageListeners.emit(decrypted)
     } catch (error) {
       console.error("Failed to decrypt OMEMO message:", error)
     }

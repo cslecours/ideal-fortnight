@@ -1,10 +1,11 @@
 import { fromElement } from "../../xml/fromElement"
-import { isElement } from "../../xml/parseXml"
+import { findChildElement } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
+import { BaseXMPPPlugin, type Unsubscribe } from "../BasePlugin"
 import { Namespaces } from "../namespaces"
 import { capabilitiesStanzaPart } from "../stanza"
 import type { XMPPPluginAPI } from "../XMPP.api"
-import { detectErrors, StanzaError } from "../xmpp.errors"
+import { StanzaError } from "../xmpp.errors"
 import { buildCapabilities, type Capabilities, type CapabilityForm, type CapabilityIdentity, toVerHash } from "./caps/capabilities"
 import { capabilitiesCache } from "./caps/capabilitiesCache"
 import { type DiscoItem, discoInfoQueryStanza, discoInfoResultStanza, discoItemsQueryStanza, discoItemsResultStanza } from "./discoElements"
@@ -33,32 +34,34 @@ const DEFAULT_CAPS_NODE = "https://github.com/ideal-fortnight/xmpp"
 const DEFAULT_IDENTITIES: CapabilityIdentity[] = [{ category: "client", type: "web", name: "ideal-fortnight" }]
 const DEFAULT_FEATURES = [Namespaces.DISCO_INFO, Namespaces.DISCO_ITEMS, Namespaces.CAPS]
 
-export class DiscoPlugin {
+export class DiscoPlugin extends BaseXMPPPlugin {
   private node: string
   private identities: CapabilityIdentity[]
-  private features: Set<string>
+  private featureRefCounts = new Map<string, number>()
   private forms: CapabilityForm[]
   private items: DiscoItem[]
   private cachedVer?: string
   private cachedCapsElement?: XmlElement
   private verPromise: Promise<string>
   private peerCaps = new Map<string, PeerCapsInfo>()
-  private cleanups: Array<() => void> = []
 
   constructor(
     private xmpp: XMPPPluginAPI,
     options: DiscoPluginOptions = {}
   ) {
+    super()
     this.node = options.node ?? DEFAULT_CAPS_NODE
     this.identities = options.identities ? [...options.identities] : [...DEFAULT_IDENTITIES]
-    this.features = new Set([...DEFAULT_FEATURES, ...(options.features ?? [])])
+    for (const feature of new Set([...DEFAULT_FEATURES, ...(options.features ?? [])])) {
+      this.featureRefCounts.set(feature, 1)
+    }
     this.forms = options.forms ? [...options.forms] : []
     this.items = options.items ? [...options.items] : []
 
     this.verPromise = this.refreshCapsHash()
 
     if (options.enableResponder !== false) {
-      this.cleanups.push(
+      this.addCleanup(
         this.xmpp.registerIqHandler({ type: "get", childTagName: "query", xmlns: Namespaces.DISCO_INFO }, async (_iq, query) => {
           const requestedNode = query.getAttribute("node") ?? undefined
           const ownVer = await this.verPromise
@@ -70,7 +73,7 @@ export class DiscoPlugin {
         })
       )
 
-      this.cleanups.push(
+      this.addCleanup(
         this.xmpp.registerIqHandler({ type: "get", childTagName: "query", xmlns: Namespaces.DISCO_ITEMS }, (_iq, query) => {
           const requestedNode = query.getAttribute("node") ?? undefined
           if (requestedNode) {
@@ -82,11 +85,11 @@ export class DiscoPlugin {
     }
 
     if (options.attachCapsToPresence !== false) {
-      this.cleanups.push(this.xmpp.registerPresenceExtension(() => this.cachedCapsElement))
+      this.addCleanup(this.xmpp.registerPresenceExtension(() => this.cachedCapsElement))
     }
 
     // Track incoming XEP-0115 <c/> elements on presence stanzas
-    this.cleanups.push(
+    this.addCleanup(
       this.xmpp.on({ tagName: "presence", xmlns: Namespaces.CLIENT }, (presence) => {
         const from = presence.getAttribute("from")
         if (!from) return
@@ -94,9 +97,7 @@ export class DiscoPlugin {
           this.peerCaps.delete(from)
           return
         }
-        const cElement = Array.from(presence.childNodes).find(
-          (n): n is Element => isElement(n) && n.tagName === "c" && n.getAttribute("xmlns") === Namespaces.CAPS
-        )
+        const cElement = findChildElement(presence, "c", Namespaces.CAPS)
         if (!cElement) return
         const node = cElement.getAttribute("node")
         const ver = cElement.getAttribute("ver")
@@ -124,13 +125,35 @@ export class DiscoPlugin {
   }
 
   addFeature(feature: string): Promise<string> {
-    this.features.add(feature)
-    return this.refreshCapsHash()
+    const count = this.featureRefCounts.get(feature) ?? 0
+    this.featureRefCounts.set(feature, count + 1)
+    return count === 0 ? this.refreshCapsHash() : this.verPromise
   }
 
   removeFeature(feature: string): Promise<string> {
-    this.features.delete(feature)
-    return this.refreshCapsHash()
+    const count = this.featureRefCounts.get(feature) ?? 0
+    if (count === 0) {
+      return this.verPromise
+    }
+    if (count <= 1) {
+      this.featureRefCounts.delete(feature)
+      return this.refreshCapsHash()
+    }
+    this.featureRefCounts.set(feature, count - 1)
+    return this.verPromise
+  }
+
+  /**
+   * Register a ref-counted feature and return an idempotent disposer that releases it.
+   */
+  registerFeature(feature: string): Unsubscribe {
+    void this.addFeature(feature)
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      void this.removeFeature(feature)
+    }
   }
 
   addIdentity(identity: CapabilityIdentity): Promise<string> {
@@ -146,7 +169,7 @@ export class DiscoPlugin {
   getOwnCapabilities(): Capabilities {
     return buildCapabilities(
       this.identities,
-      Array.from(this.features),
+      Array.from(this.featureRefCounts.keys()),
       this.forms.map((f) => f.formType),
       this.forms.length > 0 ? this.forms : undefined
     )
@@ -196,7 +219,6 @@ export class DiscoPlugin {
       }
     }
     const discoResult = await this.xmpp.sendIq("get", { to }, discoInfoQueryStanza(node))
-    detectErrors(discoResult)
     const capabilities = fromDiscoResult(discoResult)
     if (ver) {
       // XEP-0115 §5.4: only cache capabilities if the computed verification string matches 'ver'
@@ -210,15 +232,10 @@ export class DiscoPlugin {
 
   async sendDiscoItemQuery(to: string, node?: string): Promise<DiscoItem[]> {
     const result = await this.xmpp.sendIq("get", { to }, discoItemsQueryStanza(node))
-    detectErrors(result)
     return Array.from(result.getElementsByTagName("item")).map((t) => fromElement<DiscoItem>(t, false))
   }
 
-  dispose(): void {
-    for (const cleanup of this.cleanups) {
-      cleanup()
-    }
-    this.cleanups = []
+  protected override onDispose(): void {
     this.peerCaps.clear()
   }
 }

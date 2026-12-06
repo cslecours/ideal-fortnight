@@ -1,6 +1,7 @@
 import { createElement } from "../../xml/createElement"
-import { isElement } from "../../xml/parseXml"
+import { findChildElement, getChildText } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
+import { BaseXMPPPlugin } from "../BasePlugin"
 import { buildSubmitForm } from "../extensions/dataForms"
 import type { DelayInfo } from "../extensions/delay"
 import { parseForwarded } from "../extensions/forwarding"
@@ -60,9 +61,7 @@ export interface QueryResult {
 }
 
 function findMamResult(element: Element): Element | undefined {
-  return Array.from(element.childNodes).find(
-    (node): node is Element => isElement(node) && node.tagName === "result" && node.getAttribute("xmlns") === Namespaces.MAM
-  )
+  return findChildElement(element, "result", Namespaces.MAM)
 }
 
 export function parseMamResult(element: Element): ArchivedMessage | undefined {
@@ -79,7 +78,6 @@ export function parseMamResult(element: Element): ArchivedMessage | undefined {
     return undefined
   }
   const inner = forwarded.stanza
-  const bodyEl = inner.getElementsByTagName("body").item(0)
 
   return {
     archiveId,
@@ -90,7 +88,7 @@ export function parseMamResult(element: Element): ArchivedMessage | undefined {
     to: inner.getAttribute("to") ?? undefined,
     id: inner.getAttribute("id") ?? undefined,
     type: inner.getAttribute("type") ?? undefined,
-    body: bodyEl?.textContent ?? undefined,
+    body: getChildText(inner, "body"),
     rawResult: element,
   }
 }
@@ -134,8 +132,10 @@ function matchesArchiveFrom(fromAttr: string | null, targetJid: string | undefin
   return fromAttr === targetJid
 }
 
-export class MessageArchiveManagementPlugin {
-  constructor(private xmpp: XMPPConnection) {}
+export class MessageArchiveManagementPlugin extends BaseXMPPPlugin {
+  constructor(private xmpp: XMPPConnection) {
+    super()
+  }
 
   query(options: QueryOptions, queryChildren: XmlElement[] = []): Promise<QueryResult> {
     const result: Element[] = []

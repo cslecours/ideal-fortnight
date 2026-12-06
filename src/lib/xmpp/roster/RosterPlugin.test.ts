@@ -164,4 +164,54 @@ describe("Roster (RFC 6121 §2 & §3)", () => {
     expect(roster.version).toBe("ver-3")
     expect(roster.state).toEqual([])
   })
+
+  it("notifies multiple onRosterPush listeners, updates state without listeners, and cleans up on dispose()", async () => {
+    const ws = new FakeWebsocket()
+    const conn = new XMPPConnection(ws as unknown as Websocket)
+    conn.jid = "alice@example.com/web"
+    conn.context = { domain: "example.com" }
+
+    const roster = new Roster(conn)
+
+    // Push with no listeners still updates roster state and replies result
+    ws.receive(
+      '<iq xmlns="jabber:client" type="set" id="push-no-listener"><query xmlns="jabber:iq:roster" ver="v1"><item jid="bob@example.com" subscription="to"/></query></iq>'
+    )
+    await flush()
+    expect(roster.state).toEqual([{ jid: "bob@example.com", subscription: "to", groups: [] }])
+    expect(parseXml(ws.sent[0]).getAttribute("type")).toBe("result")
+
+    // Multiple listeners both receive the push
+    const listenerA = vi.fn()
+    const listenerB = vi.fn()
+    const offA = roster.onRosterPush(listenerA)
+    roster.onRosterPush(listenerB)
+
+    ws.receive(
+      '<iq xmlns="jabber:client" type="set" id="push-multi"><query xmlns="jabber:iq:roster" ver="v2"><item jid="carol@example.com" subscription="both"/></query></iq>'
+    )
+    await flush()
+    expect(listenerA).toHaveBeenCalledTimes(1)
+    expect(listenerB).toHaveBeenCalledTimes(1)
+
+    // Unsubscribing listenerA keeps listenerB active
+    offA()
+    ws.receive(
+      '<iq xmlns="jabber:client" type="set" id="push-after-off"><query xmlns="jabber:iq:roster" ver="v3"><item jid="carol@example.com" subscription="remove"/></query></iq>'
+    )
+    await flush()
+    expect(listenerA).toHaveBeenCalledTimes(1)
+    expect(listenerB).toHaveBeenCalledTimes(2)
+
+    // Disposing unregisters the IQ handler so subsequent pushes return service-unavailable
+    roster.dispose()
+    ws.receive(
+      '<iq xmlns="jabber:client" type="set" id="push-after-dispose"><query xmlns="jabber:iq:roster"><item jid="dave@example.com" subscription="to"/></query></iq>'
+    )
+    await flush()
+    expect(listenerB).toHaveBeenCalledTimes(2)
+    const afterDisposeReply = parseXml(ws.sent[ws.sent.length - 1])
+    expect(afterDisposeReply.getAttribute("type")).toBe("error")
+    expect(afterDisposeReply.getElementsByTagName("service-unavailable").length).toBe(1)
+  })
 })

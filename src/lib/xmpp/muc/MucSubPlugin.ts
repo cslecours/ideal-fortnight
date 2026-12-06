@@ -1,12 +1,15 @@
 import { fromElement } from "../../xml/fromElement"
+import { BaseXMPPPlugin } from "../BasePlugin"
 import type { XMPPPluginAPI } from "../XMPP.api"
 import { getRoomsSubscriptions, subscribeToRoom, unsubscribeFromRoom } from "./queries"
 
-export class MucSubPlugin {
+export class MucSubPlugin extends BaseXMPPPlugin {
   public constructor(
     private xmpp: XMPPPluginAPI,
     private context: { mucDomain: string }
-  ) {}
+  ) {
+    super()
+  }
 
   async subscribeToMucSub(roomJid: string, nick?: string) {
     return this.xmpp.sendIq("set", { to: roomJid }, subscribeToRoom(nick))

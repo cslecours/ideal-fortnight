@@ -1,7 +1,7 @@
-import { featureDetection, hasFeature, isStreamFeatures } from "./featureDetection"
-import { Namespaces } from "../namespaces"
+import { describe, expect, it } from "vitest"
 import { parseXml } from "../../xml/parseXml"
-import { describe, it, expect } from "vitest"
+import { Namespaces } from "../namespaces"
+import { featureDetection, hasFeature, isStreamFeatures } from "./featureDetection"
 
 describe("featureDetection", () => {
   it("works", () => {
@@ -13,5 +13,17 @@ describe("featureDetection", () => {
     const features = featureDetection(element)
     const saslFeature = hasFeature(features, "mechanisms", Namespaces.SASL)
     expect(saslFeature).toStrictEqual(["PLAIN"])
+  })
+
+  it("matches unprefixed <features xmlns='http://etherx.jabber.org/streams'> and enforces explicit xmlns", () => {
+    const element = parseXml(
+      "<features xmlns='http://etherx.jabber.org/streams'><csi/><bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'/></features>"
+    )
+    expect(isStreamFeatures(element)).toBe(true)
+
+    const features = featureDetection(element)
+    expect(hasFeature(features, "bind", Namespaces.BIND)).toStrictEqual([])
+    expect(hasFeature(features, "csi", Namespaces.CSI)).toBeNull()
+    expect(hasFeature(features, "csi")).toStrictEqual([])
   })
 })

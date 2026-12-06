@@ -1,4 +1,4 @@
-import { isElement } from "../xml/parseXml"
+import { findChildElement, getChildElements } from "../xml/parseXml"
 import { Namespaces } from "./namespaces"
 
 /**
@@ -93,19 +93,20 @@ export class BindError extends Error {
 }
 
 export function parseStreamError(element: Element): StreamError {
-  const children = Array.from(element.childNodes).filter(isElement)
-  const condition =
-    children.find((x) => x.getAttribute("xmlns") === Namespaces.STREAMS && x.tagName !== "text")?.tagName ?? "undefined-condition"
-  const text = children.find((x) => x.getAttribute("xmlns") === Namespaces.STREAMS && x.tagName === "text")?.textContent ?? undefined
+  const children = getChildElements(element, undefined, Namespaces.STREAMS)
+  const condition = children.find((x) => x.tagName !== "text")?.tagName ?? "undefined-condition"
+  const text = children.find((x) => x.tagName === "text")?.textContent ?? undefined
   return new StreamError(condition, text)
 }
 
 export function detectErrors(element: Element) {
-  const errorElement = Array.from(element.getElementsByTagName("error"))?.[0]
+  const errorElement = findChildElement(element, "error")
   if (errorElement) {
-    const errorCondition = Array.from(errorElement.childNodes).find(
-      (x): x is Element => isElement(x) && x.getAttribute("xmlns") === Namespaces.STANZAS && x.tagName !== "text"
-    )?.tagName as DefinedConditions
-    throw new StanzaError(errorElement.getAttribute("type") as ErrorType, errorCondition)
+    const errorCondition =
+      (getChildElements(errorElement, undefined, Namespaces.STANZAS).find((x) => x.tagName !== "text")?.tagName as
+        | DefinedConditions
+        | undefined) ?? "undefined-condition"
+    const errorType = (errorElement.getAttribute("type") ?? "cancel") as ErrorType
+    throw new StanzaError(errorType, errorCondition)
   }
 }

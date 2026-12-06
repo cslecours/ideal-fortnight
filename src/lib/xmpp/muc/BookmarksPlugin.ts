@@ -1,6 +1,7 @@
 import { createElement as h } from "../../xml/createElement"
 import { isElement } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
 import type { DiscoPlugin } from "../disco/discoPlugin"
 import { getBareJidFromJid, getNodeFromJid } from "../jid"
 import { Namespaces } from "../namespaces"
@@ -96,10 +97,9 @@ export function parseBookmarkItem(item: PubSubItem): Bookmark | undefined {
   }
 }
 
-export class BookmarksPlugin {
+export class BookmarksPlugin extends BaseXMPPPlugin {
   private bookmarks = new Map<string, Bookmark>()
-  private listeners = new Set<(event: BookmarksChangeEvent) => void>()
-  private cleanups: Array<() => void> = []
+  private listeners = new ListenerSet<[event: BookmarksChangeEvent]>()
   private readonly muc?: MucPlugin
   private readonly defaultNick?: string
   private readonly autoJoinOnPush: boolean
@@ -108,6 +108,7 @@ export class BookmarksPlugin {
     private pubsub: PubSubPlugin,
     options: BookmarksPluginOptions = {}
   ) {
+    super()
     this.muc = options.muc
     this.defaultNick = options.defaultNick
     this.autoJoinOnPush = options.autoJoinOnPush ?? false
@@ -116,13 +117,9 @@ export class BookmarksPlugin {
       this.listeners.add(options.onBookmarksChange)
     }
 
-    if (options.disco) {
-      void options.disco.addFeature(`${Namespaces.BOOKMARKS_NATIVE}+notify`)
-    } else {
-      void this.pubsub.registerNotifyFeature(Namespaces.BOOKMARKS_NATIVE)
-    }
+    this.registerFeature(options.disco ?? this.pubsub.disco, `${Namespaces.BOOKMARKS_NATIVE}+notify`)
 
-    this.cleanups.push(
+    this.addCleanup(
       this.pubsub.onEvent(Namespaces.BOOKMARKS_NATIVE, (event) => {
         // Only accept bookmark PEP notifications from our own bare JID (or omitted from)
         const ownBare = this.pubsub.getOwnBareJid()
@@ -174,9 +171,7 @@ export class BookmarksPlugin {
       removed,
       bookmarks: this.getCachedBookmarks(),
     }
-    for (const listener of this.listeners) {
-      listener(event)
-    }
+    this.listeners.emit(event)
   }
 
   private resolveNick(bookmark: Bookmark, overrideNick?: string): string | undefined {
@@ -258,17 +253,10 @@ export class BookmarksPlugin {
   }
 
   onBookmarksChange(callback: (event: BookmarksChangeEvent) => void): () => void {
-    this.listeners.add(callback)
-    return () => {
-      this.listeners.delete(callback)
-    }
+    return this.listeners.add(callback)
   }
 
-  dispose(): void {
-    for (const cleanup of this.cleanups) {
-      cleanup()
-    }
-    this.cleanups = []
+  protected override onDispose(): void {
     this.listeners.clear()
     this.bookmarks.clear()
   }

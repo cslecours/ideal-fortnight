@@ -1,10 +1,10 @@
 export { b64ToBytes, b64ToUtf8, bytesToB64, fromB64, toB64, utf8ToB64 } from "./crypto/b64"
 export { sha1 } from "./crypto/crypto.ponyfill"
-export { Websocket } from "./websocket/websocket"
+export { Websocket, type WebsocketOptions } from "./websocket/websocket"
 export { ConnectionStatus } from "./websocket/websocket.models"
 export { createElement } from "./xml/createElement"
 export { type BasicReturnType, fromElement } from "./xml/fromElement"
-export { isElement, isTextNode, parseXml } from "./xml/parseXml"
+export { findChildElement, getChildElements, getChildText, isElement, isTextNode, parseXml } from "./xml/parseXml"
 export { createDocumentElement, render } from "./xml/render"
 export type { XmlAttributes, XmlElement, XmlNode } from "./xml/xmlElement"
 export type { AuthData } from "./xmpp/auth/auth.models"
@@ -115,6 +115,7 @@ export {
   type StanzaId,
   stanzaIdElement,
 } from "./xmpp/extensions/stanzaIds"
+export { BaseXMPPPlugin, ListenerSet, type Unsubscribe } from "./xmpp/BasePlugin"
 export { getBareJidFromJid, getDomain, getNodeFromJid, getResourceFromJid, type ParsedJid, parseJid } from "./xmpp/jid"
 export {
   BOOKMARKS_PUBLISH_OPTIONS,

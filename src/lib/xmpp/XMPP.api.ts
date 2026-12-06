@@ -18,6 +18,7 @@ export interface XMPPPluginAPI {
   sendAsync<T>(element: XmlElement, mapFilter: (e: Element) => T | null, msTimeout?: number): Promise<NonNullable<T>>
   sendMessage(attrs: { to: string; type: string; id?: string }, children?: XmlNode): void
   sendPresence(attrs?: { to?: string; type?: string }, children?: XmlNode): void
+  /** Send an IQ `get`/`set` stanza and resolve with the `<iq type="result"/>` element (rejecting with `StanzaError` on `<iq type="error"/>`). */
   sendIq(type: "set" | "get", attrs: Omit<IqStanzaAttrs, "id"> & XmlAttributes, stanza: XmlElement, msTimeout?: number): Promise<Element>
   on(filter: { tagName: string; xmlns?: string }, callback: (e: Element) => void | XmlElement): () => void
   registerIqHandler(criteria: IqHandlerCriteria, handler: IqHandler): () => void

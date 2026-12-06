@@ -1,6 +1,7 @@
 import { createElement as h } from "../../xml/createElement"
 import { isElement } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
 import type { DiscoPlugin } from "../disco/discoPlugin"
 import { Namespaces } from "../namespaces"
 import type { XMPPPluginAPI } from "../XMPP.api"
@@ -135,16 +136,16 @@ export function parseDeliveryReceipt(message: Element): DeliveryReceiptEvent | u
   }
 }
 
-export class ChatMarkersPlugin {
-  private markerListeners = new Set<(event: ChatMarkerEvent) => void>()
-  private receiptListeners = new Set<(event: DeliveryReceiptEvent) => void>()
-  private cleanups: Array<() => void> = []
+export class ChatMarkersPlugin extends BaseXMPPPlugin {
+  private markerListeners = new ListenerSet<[event: ChatMarkerEvent]>()
+  private receiptListeners = new ListenerSet<[event: DeliveryReceiptEvent]>()
   private readonly autoSendReceipts: boolean
 
   constructor(
     private xmpp: XMPPPluginAPI,
     options: ChatMarkersPluginOptions = {}
   ) {
+    super()
     this.autoSendReceipts = options.autoSendReceipts ?? false
     if (options.onMarker) {
       this.markerListeners.add(options.onMarker)
@@ -153,25 +154,19 @@ export class ChatMarkersPlugin {
       this.receiptListeners.add(options.onReceipt)
     }
 
-    if (options.disco) {
-      void options.disco.addFeature(Namespaces.CHAT_MARKERS)
-      void options.disco.addFeature(Namespaces.RECEIPTS)
-    }
+    this.registerFeature(options.disco, Namespaces.CHAT_MARKERS)
+    this.registerFeature(options.disco, Namespaces.RECEIPTS)
 
-    this.cleanups.push(
+    this.addCleanup(
       this.xmpp.on({ tagName: "message", xmlns: Namespaces.CLIENT }, (message) => {
         const marker = parseChatMarker(message)
         if (marker) {
-          for (const listener of this.markerListeners) {
-            listener(marker)
-          }
+          this.markerListeners.emit(marker)
         }
 
         const receipt = parseDeliveryReceipt(message)
         if (receipt) {
-          for (const listener of this.receiptListeners) {
-            listener(receipt)
-          }
+          this.receiptListeners.emit(receipt)
         }
 
         if (this.autoSendReceipts && hasReceiptRequest(message)) {
@@ -204,24 +199,14 @@ export class ChatMarkersPlugin {
   }
 
   onMarker(callback: (event: ChatMarkerEvent) => void): () => void {
-    this.markerListeners.add(callback)
-    return () => {
-      this.markerListeners.delete(callback)
-    }
+    return this.markerListeners.add(callback)
   }
 
   onReceipt(callback: (event: DeliveryReceiptEvent) => void): () => void {
-    this.receiptListeners.add(callback)
-    return () => {
-      this.receiptListeners.delete(callback)
-    }
+    return this.receiptListeners.add(callback)
   }
 
-  dispose(): void {
-    for (const cleanup of this.cleanups) {
-      cleanup()
-    }
-    this.cleanups = []
+  protected override onDispose(): void {
     this.markerListeners.clear()
     this.receiptListeners.clear()
   }

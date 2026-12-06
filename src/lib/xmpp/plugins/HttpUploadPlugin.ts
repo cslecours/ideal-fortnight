@@ -1,10 +1,10 @@
 import { createElement as h } from "../../xml/createElement"
 import { isElement } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
+import { BaseXMPPPlugin } from "../BasePlugin"
 import type { DiscoPlugin } from "../disco/discoPlugin"
 import { Namespaces } from "../namespaces"
 import type { XMPPPluginAPI } from "../XMPP.api"
-import { detectErrors } from "../xmpp.errors"
 
 // XEP-0363: HTTP File Upload — https://xmpp.org/extensions/xep-0363.html
 // XEP-0066: Out of Band Data — https://xmpp.org/extensions/xep-0066.html
@@ -136,7 +136,7 @@ export function parseUploadSlot(iqResult: Element): UploadSlot {
   }
 }
 
-export class HttpUploadPlugin {
+export class HttpUploadPlugin extends BaseXMPPPlugin {
   private cachedService?: UploadServiceInfo
   private readonly disco?: DiscoPlugin
   private readonly defaultFetch?: typeof fetch
@@ -145,6 +145,7 @@ export class HttpUploadPlugin {
     private xmpp: XMPPPluginAPI,
     options: HttpUploadPluginOptions = {}
   ) {
+    super()
     this.disco = options.disco
     this.defaultFetch = options.fetchImpl
     if (options.uploadServiceJid) {
@@ -220,7 +221,6 @@ export class HttpUploadPlugin {
     })
 
     const result = await this.xmpp.sendIq("get", { to: targetJid }, requestEl)
-    detectErrors(result)
     return parseUploadSlot(result)
   }
 
@@ -268,5 +268,9 @@ export class HttpUploadPlugin {
     }
 
     return slot.getUrl
+  }
+
+  protected override onDispose(): void {
+    this.cachedService = undefined
   }
 }

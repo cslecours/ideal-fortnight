@@ -1,12 +1,12 @@
 import { createElement as h } from "../../xml/createElement"
-import { isElement } from "../../xml/parseXml"
+import { findChildElement, getChildElements, isElement } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
 import type { DiscoPlugin } from "../disco/discoPlugin"
 import { buildSubmitForm } from "../extensions/dataForms"
 import { getBareJidFromJid } from "../jid"
 import { Namespaces } from "../namespaces"
 import type { XMPPPluginAPI } from "../XMPP.api"
-import { detectErrors } from "../xmpp.errors"
 
 // XEP-0060: Publish-Subscribe — https://xmpp.org/extensions/xep-0060.html
 // XEP-0163: Personal Eventing Protocol (PEP) — https://xmpp.org/extensions/xep-0163.html
@@ -131,19 +131,19 @@ export function parsePubSubEvents(message: Element): PubSubEvent[] {
   return events
 }
 
-export class PubSubPlugin {
+export class PubSubPlugin extends BaseXMPPPlugin {
   private nodeListeners = new Map<string, Set<(event: PubSubEvent) => void>>()
-  private anyListeners = new Set<(event: PubSubEvent) => void>()
-  private cleanups: Array<() => void> = []
-  private readonly disco?: DiscoPlugin
+  private anyListeners = new ListenerSet<[event: PubSubEvent]>()
+  public readonly disco?: DiscoPlugin
 
   constructor(
     private xmpp: XMPPPluginAPI,
     options: PubSubPluginOptions = {}
   ) {
+    super()
     this.disco = options.disco
 
-    this.cleanups.push(
+    this.addCleanup(
       this.xmpp.on({ tagName: "message", xmlns: Namespaces.CLIENT }, (message) => {
         const events = parsePubSubEvents(message)
         for (const event of events) {
@@ -153,9 +153,7 @@ export class PubSubPlugin {
               listener(event)
             }
           }
-          for (const listener of this.anyListeners) {
-            listener(event)
-          }
+          this.anyListeners.emit(event)
         }
       })
     )
@@ -201,7 +199,6 @@ export class PubSubPlugin {
 
     const attrs = to ? { to } : {}
     const result = await this.xmpp.sendIq("set", attrs, h("pubsub", { xmlns: Namespaces.PUBSUB }, pubsubChildren))
-    detectErrors(result)
 
     const returnedItem = result.getElementsByTagName("item").item(0)
     return returnedItem?.getAttribute("id") ?? itemId
@@ -223,22 +220,17 @@ export class PubSubPlugin {
       attrs,
       h("pubsub", { xmlns: Namespaces.PUBSUB }, h("items", itemsAttrs, itemChildren && itemChildren.length > 0 ? itemChildren : undefined))
     )
-    detectErrors(result)
 
-    const pubsubEl = Array.from(result.childNodes).find(
-      (n): n is Element => isElement(n) && n.tagName === "pubsub" && n.getAttribute("xmlns") === Namespaces.PUBSUB
-    )
+    const pubsubEl = findChildElement(result, "pubsub", Namespaces.PUBSUB)
     if (!pubsubEl) {
       return []
     }
-    const itemsEl = Array.from(pubsubEl.childNodes).find((n): n is Element => isElement(n) && n.tagName === "items")
+    const itemsEl = findChildElement(pubsubEl, "items")
     if (!itemsEl) {
       return []
     }
 
-    return Array.from(itemsEl.childNodes)
-      .filter((n): n is Element => isElement(n) && n.tagName === "item")
-      .map(parsePubSubItem)
+    return getChildElements(itemsEl, "item").map(parsePubSubItem)
   }
 
   /**
@@ -250,12 +242,11 @@ export class PubSubPlugin {
       ...(notify !== undefined ? { notify: notify ? "true" : "false" } : {}),
     }
     const attrs = to ? { to } : {}
-    const result = await this.xmpp.sendIq(
+    await this.xmpp.sendIq(
       "set",
       attrs,
       h("pubsub", { xmlns: Namespaces.PUBSUB }, h("retract", retractAttrs, h("item", { id: itemId })))
     )
-    detectErrors(result)
   }
 
   /**
@@ -263,8 +254,7 @@ export class PubSubPlugin {
    */
   async deleteNode(node: string, to?: string): Promise<void> {
     const attrs = to ? { to } : {}
-    const result = await this.xmpp.sendIq("set", attrs, h("pubsub", { xmlns: Namespaces.PUBSUB_OWNER }, h("delete", { node })))
-    detectErrors(result)
+    await this.xmpp.sendIq("set", attrs, h("pubsub", { xmlns: Namespaces.PUBSUB_OWNER }, h("delete", { node })))
   }
 
   /**
@@ -281,7 +271,6 @@ export class PubSubPlugin {
       attrs,
       h("pubsub", { xmlns: Namespaces.PUBSUB }, h("subscribe", { node, jid: subscriberJid }))
     )
-    detectErrors(result)
 
     const subscriptionEl = result.getElementsByTagName("subscription").item(0)
     return subscriptionEl?.getAttribute("subid") ?? undefined
@@ -296,7 +285,7 @@ export class PubSubPlugin {
       throw new Error("Cannot unsubscribe without a JID")
     }
     const attrs = to ? { to } : {}
-    const result = await this.xmpp.sendIq(
+    await this.xmpp.sendIq(
       "set",
       attrs,
       h(
@@ -309,7 +298,6 @@ export class PubSubPlugin {
         })
       )
     )
-    detectErrors(result)
   }
 
   /**
@@ -322,7 +310,6 @@ export class PubSubPlugin {
     }
     const attrs = to ? { to } : {}
     const result = await this.xmpp.sendIq("set", attrs, h("pubsub", { xmlns: Namespaces.PUBSUB }, children))
-    detectErrors(result)
 
     const createEl = result.getElementsByTagName("create").item(0)
     return createEl?.getAttribute("node") ?? node
@@ -350,17 +337,10 @@ export class PubSubPlugin {
    * Listen for all PubSub/PEP event notifications across any node.
    */
   onAnyEvent(callback: (event: PubSubEvent) => void): () => void {
-    this.anyListeners.add(callback)
-    return () => {
-      this.anyListeners.delete(callback)
-    }
+    return this.anyListeners.add(callback)
   }
 
-  dispose(): void {
-    for (const cleanup of this.cleanups) {
-      cleanup()
-    }
-    this.cleanups = []
+  protected override onDispose(): void {
     this.nodeListeners.clear()
     this.anyListeners.clear()
   }

@@ -86,6 +86,23 @@ describe("CarbonsPlugin (XEP-0280)", () => {
     expect(sent?.body).toBe("Sent from my phone")
   })
 
+  it("reads only the direct <body> child and ignores nested <fallback><body/></fallback> elements", () => {
+    const replyCarbonXml = `
+      <message xmlns="jabber:client" from="alice@example.com" to="alice@example.com/web" type="chat">
+        <received xmlns="urn:xmpp:carbons:2">
+          <forwarded xmlns="urn:xmpp:forward:0">
+            <message xmlns="jabber:client" from="bob@example.com/phone" to="alice@example.com" id="m-reply" type="chat">
+              <fallback xmlns="urn:xmpp:fallback:0" for="urn:xmpp:reply:0"><body start="0" end="8"/></fallback>
+              <body>&gt; Hi\nActual reply</body>
+            </message>
+          </forwarded>
+        </received>
+      </message>`
+
+    const parsed = parseCarbonMessage(parseXml(replyCarbonXml), "alice@example.com")
+    expect(parsed?.body).toBe("> Hi\nActual reply")
+  })
+
   it("rejects spoofed carbon messages whose outer 'from' does not match own bare JID (XEP-0280 §9)", () => {
     const spoofedXml = `
       <message xmlns="jabber:client" from="mallory@evil.example" to="alice@example.com/web" type="chat">

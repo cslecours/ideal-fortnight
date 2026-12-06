@@ -3,6 +3,7 @@ import { digest } from "../../crypto/crypto.ponyfill"
 import { createElement as h } from "../../xml/createElement"
 import { isElement } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
 import type { DiscoPlugin } from "../disco/discoPlugin"
 import { getBareJidFromJid } from "../jid"
 import { Namespaces } from "../namespaces"
@@ -116,27 +117,23 @@ export function parseAvatarMetadata(metadataElement: Element): AvatarInfo[] {
   return infos
 }
 
-export class AvatarPlugin {
+export class AvatarPlugin extends BaseXMPPPlugin {
   private dataCache = new Map<string, AvatarData>()
   private metadataByJid = new Map<string, AvatarInfo[]>()
-  private listeners = new Set<(event: AvatarMetadataEvent) => void>()
-  private cleanups: Array<() => void> = []
+  private listeners = new ListenerSet<[event: AvatarMetadataEvent]>()
 
   constructor(
     private pubsub: PubSubPlugin,
     options: AvatarPluginOptions = {}
   ) {
+    super()
     if (options.onAvatarMetadata) {
       this.listeners.add(options.onAvatarMetadata)
     }
 
-    if (options.disco) {
-      void options.disco.addFeature(`${Namespaces.AVATAR_METADATA}+notify`)
-    } else {
-      void this.pubsub.registerNotifyFeature(Namespaces.AVATAR_METADATA)
-    }
+    this.registerFeature(options.disco ?? this.pubsub.disco, `${Namespaces.AVATAR_METADATA}+notify`)
 
-    this.cleanups.push(
+    this.addCleanup(
       this.pubsub.onEvent(Namespaces.AVATAR_METADATA, (event) => {
         const jid = event.from ? getBareJidFromJid(event.from) : this.pubsub.getOwnBareJid()
         if (!jid) {
@@ -160,9 +157,7 @@ export class AvatarPlugin {
   }
 
   private emitMetadata(event: AvatarMetadataEvent): void {
-    for (const listener of this.listeners) {
-      listener(event)
-    }
+    this.listeners.emit(event)
   }
 
   /** Return cached avatar binary data by its SHA-1 hex hash. */
@@ -270,17 +265,10 @@ export class AvatarPlugin {
   }
 
   onAvatarMetadata(callback: (event: AvatarMetadataEvent) => void): () => void {
-    this.listeners.add(callback)
-    return () => {
-      this.listeners.delete(callback)
-    }
+    return this.listeners.add(callback)
   }
 
-  dispose(): void {
-    for (const cleanup of this.cleanups) {
-      cleanup()
-    }
-    this.cleanups = []
+  protected override onDispose(): void {
     this.listeners.clear()
     this.dataCache.clear()
     this.metadataByJid.clear()

@@ -1,6 +1,7 @@
 import { createElement } from "../../xml/createElement"
 import { isElement } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
 import { parseJid } from "../jid"
 import { Namespaces } from "../namespaces"
 import type { XMPPPluginAPI } from "../XMPP.api"
@@ -77,14 +78,14 @@ const SHOW_RANK: Record<string, number> = {
   dnd: 1,
 }
 
-export class PresencePlugin {
+export class PresencePlugin extends BaseXMPPPlugin {
   private resourcesByBareJid = new Map<string, Map<string, PresenceInfo>>()
-  private presenceListeners = new Set<(presence: PresenceInfo) => void>()
-  private subscriptionListeners = new Set<(fromBareJid: string, status: string | undefined, presence: PresenceInfo) => void>()
-  private cleanups: Array<() => void> = []
+  private presenceListeners = new ListenerSet<[presence: PresenceInfo]>()
+  private subscriptionListeners = new ListenerSet<[fromBareJid: string, status: string | undefined, presence: PresenceInfo]>()
 
   constructor(private xmpp: XMPPPluginAPI) {
-    this.cleanups.push(
+    super()
+    this.addCleanup(
       this.xmpp.on({ tagName: "presence", xmlns: Namespaces.CLIENT }, (el) => {
         const info = parsePresence(el)
         if (!info) {
@@ -108,18 +109,14 @@ export class PresencePlugin {
             }
           }
         } else if (info.type === "subscribe") {
-          for (const listener of this.subscriptionListeners) {
-            listener(info.bareJid, info.status, info)
-          }
+          this.subscriptionListeners.emit(info.bareJid, info.status, info)
         }
 
-        for (const listener of this.presenceListeners) {
-          listener(info)
-        }
+        this.presenceListeners.emit(info)
       })
     )
 
-    this.cleanups.push(
+    this.addCleanup(
       this.xmpp.onConnectionStatusChange((status) => {
         if (status === XMPPConnectionState.Disconnected || status === XMPPConnectionState.ConnectionFailed) {
           this.resourcesByBareJid.clear()
@@ -175,24 +172,14 @@ export class PresencePlugin {
   }
 
   onPresence(callback: (presence: PresenceInfo) => void): () => void {
-    this.presenceListeners.add(callback)
-    return () => {
-      this.presenceListeners.delete(callback)
-    }
+    return this.presenceListeners.add(callback)
   }
 
   onSubscriptionRequest(callback: (fromBareJid: string, status: string | undefined, presence: PresenceInfo) => void): () => void {
-    this.subscriptionListeners.add(callback)
-    return () => {
-      this.subscriptionListeners.delete(callback)
-    }
+    return this.subscriptionListeners.add(callback)
   }
 
-  dispose(): void {
-    for (const cleanup of this.cleanups) {
-      cleanup()
-    }
-    this.cleanups = []
+  protected override onDispose(): void {
     this.presenceListeners.clear()
     this.subscriptionListeners.clear()
     this.resourcesByBareJid.clear()

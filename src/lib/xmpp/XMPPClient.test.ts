@@ -96,6 +96,8 @@ describe("XMPPClient", () => {
     expect(customDispose).toHaveBeenCalledWith({ value: 42 })
     expect(order).toEqual(["install:alpha", "install:beta", "dispose:alpha", "dispose:beta"])
     expect(client.listPlugins()).toEqual([])
+    expect(ws.isOpen).toBe(false)
+    expect(ws.sent.at(-1)).toBe('<close xmlns="urn:ietf:params:xml:ns:xmpp-framing"/>')
   })
 
   it("delivers live, Carbon, and MUC messages through the unified pipeline and skips protocol wrappers", async () => {

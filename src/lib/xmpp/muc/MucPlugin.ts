@@ -1,7 +1,8 @@
 import { createElement as h } from "../../xml/createElement"
 import { fromElement } from "../../xml/fromElement"
-import { isElement } from "../../xml/parseXml"
+import { getChildText, isElement } from "../../xml/parseXml"
 import type { XmlElement, XmlNode } from "../../xml/xmlElement"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
 import type { Capabilities } from "../disco/caps/capabilities"
 import { type DiscoItem, discoInfoQueryStanza, discoItemsQueryStanza } from "../disco/discoElements"
 import { fromDiscoResult } from "../disco/discoResult"
@@ -101,24 +102,24 @@ function parseMucUserExtension(presence: Element):
   }
 }
 
-export class MucPlugin {
+export class MucPlugin extends BaseXMPPPlugin {
   private rooms = new Map<string, MucRoomState>()
-  private messageListeners = new Set<(message: MucMessage) => void>()
-  private subjectListeners = new Set<(roomJid: string, subject: string, fromNick?: string) => void>()
-  private occupantListeners = new Set<(event: MucOccupantEvent) => void>()
-  private cleanups: Array<() => void> = []
+  private messageListeners = new ListenerSet<[message: MucMessage]>()
+  private subjectListeners = new ListenerSet<[roomJid: string, subject: string, fromNick?: string]>()
+  private occupantListeners = new ListenerSet<[event: MucOccupantEvent]>()
 
   public constructor(
     private xmpp: XMPPPluginAPI,
     private context: { mucDomain?: string } = {}
   ) {
-    this.cleanups.push(
+    super()
+    this.addCleanup(
       this.xmpp.on({ tagName: "presence", xmlns: Namespaces.CLIENT }, (presence) => {
         this.handleMucPresence(presence)
       })
     )
 
-    this.cleanups.push(
+    this.addCleanup(
       this.xmpp.on({ tagName: "message", xmlns: Namespaces.CLIENT }, (message) => {
         if (message.getAttribute("type") !== "groupchat") {
           return
@@ -127,7 +128,7 @@ export class MucPlugin {
       })
     )
 
-    this.cleanups.push(
+    this.addCleanup(
       this.xmpp.onConnectionStatusChange((status) => {
         if (status === XMPPConnectionState.Disconnected || status === XMPPConnectionState.ConnectionFailed) {
           this.rooms.clear()
@@ -179,9 +180,7 @@ export class MucPlugin {
         room.joined = false
         this.rooms.delete(roomJid)
       }
-      for (const listener of this.occupantListeners) {
-        listener({ roomJid, type: "left", occupant })
-      }
+      this.occupantListeners.emit({ roomJid, type: "left", occupant })
       return
     }
 
@@ -191,9 +190,7 @@ export class MucPlugin {
       room.joined = true
       room.nick = nick
     }
-    for (const listener of this.occupantListeners) {
-      listener({ roomJid, type: existed ? "updated" : "joined", occupant })
-    }
+    this.occupantListeners.emit({ roomJid, type: existed ? "updated" : "joined", occupant })
   }
 
   private handleGroupchatMessage(message: Element) {
@@ -201,10 +198,8 @@ export class MucPlugin {
     if (!from) return
     const { bare: roomJid, resource: nick } = parseJid(from)
 
-    const bodyEl = Array.from(message.childNodes).find((n): n is Element => isElement(n) && n.tagName === "body")
-    const subjectEl = Array.from(message.childNodes).find((n): n is Element => isElement(n) && n.tagName === "subject")
-    const body = bodyEl?.textContent ?? undefined
-    const subject = subjectEl?.textContent ?? undefined
+    const body = getChildText(message, "body")
+    const subject = getChildText(message, "subject")
     const delay = parseDelay(message)
 
     if (subject !== undefined && body === undefined) {
@@ -212,9 +207,7 @@ export class MucPlugin {
       if (room) {
         room.subject = subject
       }
-      for (const listener of this.subjectListeners) {
-        listener(roomJid, subject, nick)
-      }
+      this.subjectListeners.emit(roomJid, subject, nick)
     }
 
     const mucMsg: MucMessage = {
@@ -228,9 +221,7 @@ export class MucPlugin {
       raw: message,
     }
 
-    for (const listener of this.messageListeners) {
-      listener(mucMsg)
-    }
+    this.messageListeners.emit(mucMsg)
   }
 
   async joinRoom(roomJid: string, nick: string, options: MucJoinOptions = {}): Promise<MucRoomState> {
@@ -362,29 +353,19 @@ export class MucPlugin {
   }
 
   onMessage(callback: (message: MucMessage) => void): () => void {
-    this.messageListeners.add(callback)
-    return () => {
-      this.messageListeners.delete(callback)
-    }
+    return this.messageListeners.add(callback)
   }
 
   onSubjectChange(callback: (roomJid: string, subject: string, fromNick?: string) => void): () => void {
-    this.subjectListeners.add(callback)
-    return () => {
-      this.subjectListeners.delete(callback)
-    }
+    return this.subjectListeners.add(callback)
   }
 
   onOccupantChange(callback: (event: MucOccupantEvent) => void): () => void {
-    this.occupantListeners.add(callback)
-    return () => {
-      this.occupantListeners.delete(callback)
-    }
+    return this.occupantListeners.add(callback)
   }
 
   async getRoomOccupants(roomJid: string): Promise<DiscoItem[]> {
     const result = await this.xmpp.sendIq("get", { to: roomJid }, discoItemsQueryStanza())
-    detectErrors(result)
     return Array.from(result.getElementsByTagName("item")).map((t) => fromElement<DiscoItem>(t, false))
   }
 
@@ -393,18 +374,15 @@ export class MucPlugin {
    */
   async getRooms(mucDomain?: string): Promise<DiscoItem[]> {
     const result = await this.xmpp.sendIq("get", { to: this.resolveMucDomain(mucDomain) }, discoItemsQueryStanza())
-    detectErrors(result)
     return Array.from(result.getElementsByTagName("item")).map((t) => fromElement<DiscoItem>(t, false))
   }
 
   async getByAffiliation(roomJid: string, affiliation: RoomAffiliation) {
-    const result = await this.xmpp.sendIq(
+    return await this.xmpp.sendIq(
       "get",
       { to: roomJid },
       queryStanzaPart({ xmlns: Namespaces.MUC_ADMIN }, h("item", { affiliation }))
     )
-    detectErrors(result)
-    return result
   }
 
   async getRoomMembers(roomJid: string) {
@@ -417,55 +395,44 @@ export class MucPlugin {
 
   async getRoomInfo(roomJid: string): Promise<Capabilities> {
     const result = await this.xmpp.sendIq("get", { to: roomJid }, discoInfoQueryStanza())
-    detectErrors(result)
     return fromDiscoResult(result)
   }
 
   async getRoomConfigForm(roomJid: string): Promise<DataForm | undefined> {
     const result = await this.xmpp.sendIq("get", { to: roomJid }, queryStanzaPart({ xmlns: Namespaces.MUC_OWNER }))
-    detectErrors(result)
     return parseDataForms(result)[0]
   }
 
   async createInstantRoom(roomJid: string): Promise<void> {
-    const result = await this.xmpp.sendIq(
+    await this.xmpp.sendIq(
       "set",
       { to: roomJid },
       queryStanzaPart({ xmlns: Namespaces.MUC_OWNER }, h("x", { type: "submit", xmlns: Namespaces.DATA }))
     )
-    detectErrors(result)
   }
 
   async configureRoom(roomJid: string, config: Record<string, string | string[] | boolean | undefined>): Promise<void> {
     const form = buildSubmitForm(Namespaces.MUC_ROOMCONF, config)
-    const result = await this.xmpp.sendIq("set", { to: roomJid }, queryStanzaPart({ xmlns: Namespaces.MUC_OWNER }, form))
-    detectErrors(result)
+    await this.xmpp.sendIq("set", { to: roomJid }, queryStanzaPart({ xmlns: Namespaces.MUC_OWNER }, form))
   }
 
   async setRole(roomJid: string, nick: string, role: MucRole, reason?: string): Promise<void> {
     const item = h("item", { nick, role }, reason ? h("reason", {}, reason) : undefined)
-    const result = await this.xmpp.sendIq("set", { to: roomJid }, queryStanzaPart({ xmlns: Namespaces.MUC_ADMIN }, item))
-    detectErrors(result)
+    await this.xmpp.sendIq("set", { to: roomJid }, queryStanzaPart({ xmlns: Namespaces.MUC_ADMIN }, item))
   }
 
   async setAffiliation(roomJid: string, jid: string, affiliation: MucAffiliation, reason?: string): Promise<void> {
     const item = h("item", { jid, affiliation }, reason ? h("reason", {}, reason) : undefined)
-    const result = await this.xmpp.sendIq("set", { to: roomJid }, queryStanzaPart({ xmlns: Namespaces.MUC_ADMIN }, item))
-    detectErrors(result)
+    await this.xmpp.sendIq("set", { to: roomJid }, queryStanzaPart({ xmlns: Namespaces.MUC_ADMIN }, item))
   }
 
   async destroyRoom(roomJid: string, reason?: string, alternateJid?: string): Promise<void> {
     const destroyEl = h("destroy", { jid: alternateJid }, reason ? h("reason", {}, reason) : undefined)
-    const result = await this.xmpp.sendIq("set", { to: roomJid }, queryStanzaPart({ xmlns: Namespaces.MUC_OWNER }, destroyEl))
-    detectErrors(result)
+    await this.xmpp.sendIq("set", { to: roomJid }, queryStanzaPart({ xmlns: Namespaces.MUC_OWNER }, destroyEl))
     this.rooms.delete(roomJid)
   }
 
-  dispose(): void {
-    for (const cleanup of this.cleanups) {
-      cleanup()
-    }
-    this.cleanups = []
+  protected override onDispose(): void {
     this.messageListeners.clear()
     this.subjectListeners.clear()
     this.occupantListeners.clear()

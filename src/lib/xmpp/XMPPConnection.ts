@@ -286,8 +286,8 @@ export class XMPPConnection implements XMPPPluginAPI {
     return () => subscription.unsubscribe()
   }
 
-  public onSelfPresence(callback: (e: Element) => void) {
-    this.on({ tagName: "presence", xmlns: Namespaces.CLIENT }, (e) => {
+  public onSelfPresence(callback: (e: Element) => void): () => void {
+    return this.on({ tagName: "presence", xmlns: Namespaces.CLIENT }, (e) => {
       const from = e.getAttribute("from")
       if (from === this.jid) {
         callback(e)
@@ -332,8 +332,8 @@ export class XMPPConnection implements XMPPPluginAPI {
 
   public async sendIq(type: "set" | "get", attrs: Omit<IqStanzaAttrs, "id">, stanza: XmlElement, msTimeout = DEFAULT_IQ_TIMEOUT_MS) {
     const uniqueId = `${stanza.tagName}_${crypto.randomUUID()}`
-    return await this.sendAsync(
-      iqStanza(type, { ...attrs, id: uniqueId, from: this.jid }, stanza),
+    const response = await this.sendAsync(
+      iqStanza(type, { from: this.jid, ...attrs, id: uniqueId }, stanza),
       (result) => {
         if (result.tagName !== "iq" || result.getAttribute("id") !== uniqueId) {
           return null
@@ -343,6 +343,8 @@ export class XMPPConnection implements XMPPPluginAPI {
       },
       msTimeout
     )
+    detectErrors(response)
+    return response
   }
 
   private async doBind(auth: AuthData) {
@@ -350,15 +352,15 @@ export class XMPPConnection implements XMPPPluginAPI {
       throw new Error("BIND EXPECTED")
     }
 
-    const element = await this.sendIq("set", {}, bindStanza(auth.resource))
-    if (element.getAttribute("type") === "error") {
-      const conflict = element.getElementsByTagName("conflict")
-      if (conflict.length > 0) {
+    let element: Element
+    try {
+      element = await this.sendIq("set", {}, bindStanza(auth.resource))
+    } catch (error) {
+      if (error instanceof StanzaError && error.definedCondition === "conflict") {
         throw new BindError("conflict")
       }
+      throw error
     }
-
-    detectErrors(element)
 
     const jid = element.getElementsByTagName("jid").item(0)?.textContent ?? undefined
 
@@ -473,7 +475,7 @@ export class XMPPConnection implements XMPPPluginAPI {
     this.internalSend(createElement("message", { from: this.jid, ...attrs }, children))
   }
 
-  sendPresence(attrs?: { to?: string; type?: string }, children?: XmlNode) {
+  sendPresence(attrs?: { to?: string; type?: string; from?: string }, children?: XmlNode) {
     let finalChildren = children
     if (!attrs?.type && this.presenceExtensions.length > 0) {
       const extra = this.presenceExtensions.map((fn) => fn()).filter((el): el is XmlElement => el !== undefined)
@@ -485,6 +487,6 @@ export class XMPPConnection implements XMPPPluginAPI {
         finalChildren = [...existing, ...filteredExtra]
       }
     }
-    this.internalSend(presenceStanza(attrs, finalChildren))
+    this.internalSend(presenceStanza({ from: this.jid, ...attrs }, finalChildren))
   }
 }

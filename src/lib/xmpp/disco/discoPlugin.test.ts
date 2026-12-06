@@ -138,6 +138,30 @@ describe("DiscoPlugin (XEP-0030 & XEP-0115)", () => {
     expect(parseXml(ws.sent[3]).getElementsByTagName("c").length).toBe(0)
   })
 
+  it("ref-counts features via registerFeature() with idempotent disposers", async () => {
+    const ws = new FakeWebsocket()
+    const conn = new XMPPConnection(ws as unknown as Websocket)
+    const disco = new DiscoPlugin(conn, { enableResponder: false, attachCapsToPresence: false })
+    await disco.ready
+
+    const releaseA = disco.registerFeature("urn:example:shared")
+    const releaseB = disco.registerFeature("urn:example:shared")
+    await disco.ready
+    expect(disco.getOwnCapabilities().features).toContain("urn:example:shared")
+
+    // Releasing A (even twice) keeps the feature because B still holds a reference
+    releaseA()
+    releaseA()
+    await disco.ready
+    expect(disco.getOwnCapabilities().features).toContain("urn:example:shared")
+
+    // Releasing B drops the feature once refcount reaches 0
+    releaseB()
+    await disco.ready
+    expect(disco.getOwnCapabilities().features).not.toContain("urn:example:shared")
+    disco.dispose()
+  })
+
   it("tracks peer <c/> from presence, verifies hash before caching, and refuses to cache spoofed caps", async () => {
     const ws = new FakeWebsocket()
     const conn = new XMPPConnection(ws as unknown as Websocket)

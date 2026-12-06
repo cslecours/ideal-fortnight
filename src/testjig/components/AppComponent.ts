@@ -388,6 +388,7 @@ export class AppComponent extends LitElement {
     this.cleanups = []
     this.chatStatesPlugin.dispose()
     this.chatMarkersPlugin.dispose()
+    this.httpUploadPlugin.dispose()
     this.avatarPlugin.dispose()
     this.bookmarksPlugin.dispose()
     this.mucPlugin.dispose()
@@ -395,11 +396,13 @@ export class AppComponent extends LitElement {
     this.blockingPlugin.dispose()
     this.clientStatePlugin.dispose()
     this.pingPlugin.dispose()
+    this.mamPlugin.dispose()
     this.carbonsPlugin.dispose()
     this.presencePlugin.dispose()
+    this.rosterPlugin.dispose()
     this.streamManagementPlugin.dispose()
     this.discoPlugin.dispose()
-    void this.connection.unsubscribe()
+    void this.connection.disconnect().finally(() => this.connection.unsubscribe())
   }
 
   private setupListeners() {

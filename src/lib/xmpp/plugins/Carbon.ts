@@ -1,13 +1,13 @@
 import { createElement } from "../../xml/createElement"
-import { isElement } from "../../xml/parseXml"
+import { getChildElements, getChildText } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
 import type { DiscoPlugin } from "../disco/discoPlugin"
 import type { DelayInfo } from "../extensions/delay"
 import { parseForwarded } from "../extensions/forwarding"
 import { getBareJidFromJid } from "../jid"
 import { Namespaces } from "../namespaces"
 import { type XMPPConnection, XMPPConnectionState } from "../XMPPConnection"
-import { detectErrors } from "../xmpp.errors"
 
 // XEP-0280: Message Carbons — https://xmpp.org/extensions/xep-0280.html
 
@@ -61,9 +61,8 @@ export function parseCarbonMessage(outerMessage: Element, ownBareJid: string): C
     return undefined
   }
 
-  const directChildren = Array.from(outerMessage.childNodes).filter(isElement)
-  const wrapper = directChildren.find(
-    (c) => (c.tagName === "sent" || c.tagName === "received") && c.getAttribute("xmlns") === Namespaces.CARBONS
+  const wrapper = getChildElements(outerMessage, undefined, Namespaces.CARBONS).find(
+    (c) => c.tagName === "sent" || c.tagName === "received"
   )
   if (!wrapper) {
     return undefined
@@ -75,7 +74,6 @@ export function parseCarbonMessage(outerMessage: Element, ownBareJid: string): C
   }
 
   const inner = forwarded.stanza
-  const bodyEl = inner.getElementsByTagName("body").item(0)
 
   return {
     direction: wrapper.tagName as "sent" | "received",
@@ -85,24 +83,24 @@ export function parseCarbonMessage(outerMessage: Element, ownBareJid: string): C
     to: inner.getAttribute("to") ?? undefined,
     id: inner.getAttribute("id") ?? undefined,
     type: inner.getAttribute("type") ?? undefined,
-    body: bodyEl?.textContent ?? undefined,
+    body: getChildText(inner, "body"),
   }
 }
 
-export class CarbonsPlugin {
+export class CarbonsPlugin extends BaseXMPPPlugin {
   private _enabled = false
-  private listeners = new Set<(carbon: CarbonMessage) => void>()
-  private cleanups: Array<() => void> = []
+  private listeners = new ListenerSet<[carbon: CarbonMessage]>()
 
   constructor(
     private connection: XMPPConnection,
     private options: CarbonsPluginOptions = {}
   ) {
+    super()
     if (options.onCarbon) {
       this.listeners.add(options.onCarbon)
     }
 
-    this.cleanups.push(
+    this.addCleanup(
       this.connection.on({ tagName: "message", xmlns: Namespaces.CLIENT }, (el) => {
         if (!this.connection.jid) {
           return
@@ -112,14 +110,12 @@ export class CarbonsPlugin {
         if (!carbon) {
           return
         }
-        for (const listener of this.listeners) {
-          listener(carbon)
-        }
+        this.listeners.emit(carbon)
       })
     )
 
     if (options.autoEnable !== false) {
-      this.cleanups.push(
+      this.addCleanup(
         this.connection.onConnectionStatusChange(async (status) => {
           if (status === XMPPConnectionState.Disconnected || status === XMPPConnectionState.ConnectionFailed) {
             this._enabled = false
@@ -153,29 +149,20 @@ export class CarbonsPlugin {
   }
 
   async enable(): Promise<void> {
-    const result = await this.connection.sendIq("set", {}, enableCarbon())
-    detectErrors(result)
+    await this.connection.sendIq("set", {}, enableCarbon())
     this._enabled = true
   }
 
   async disable(): Promise<void> {
-    const result = await this.connection.sendIq("set", {}, disableCarbon())
-    detectErrors(result)
+    await this.connection.sendIq("set", {}, disableCarbon())
     this._enabled = false
   }
 
   onCarbon(callback: (carbon: CarbonMessage) => void): () => void {
-    this.listeners.add(callback)
-    return () => {
-      this.listeners.delete(callback)
-    }
+    return this.listeners.add(callback)
   }
 
-  dispose(): void {
-    for (const cleanup of this.cleanups) {
-      cleanup()
-    }
-    this.cleanups = []
+  protected override onDispose(): void {
     this.listeners.clear()
     this._enabled = false
   }

@@ -1,5 +1,6 @@
 import { createElement } from "../../xml/createElement"
 import type { XmlElement } from "../../xml/xmlElement"
+import { BaseXMPPPlugin } from "../BasePlugin"
 import { Namespaces } from "../namespaces"
 import { hasFeature } from "../stream/featureDetection"
 import { type XMPPConnection, XMPPConnectionState } from "../XMPPConnection"
@@ -22,14 +23,14 @@ export function csiInactiveElement(): XmlElement {
   return createElement("inactive", { xmlns: Namespaces.CSI })
 }
 
-export class ClientStatePlugin {
+export class ClientStatePlugin extends BaseXMPPPlugin {
   private _state: ClientState = "active"
-  private cleanups: Array<() => void> = []
   private unbindVisibility?: () => void
 
   constructor(private connection: XMPPConnection) {
+    super()
     // XEP-0352 §4.1: new streams start in the active state
-    this.cleanups.push(
+    this.addCleanup(
       this.connection.onConnectionStatusChange((status) => {
         if (
           status === XMPPConnectionState.Connected ||
@@ -107,12 +108,8 @@ export class ClientStatePlugin {
     return cleanup
   }
 
-  dispose(): void {
+  protected override onDispose(): void {
     this.unbindVisibility?.()
-    for (const cleanup of this.cleanups) {
-      cleanup()
-    }
-    this.cleanups = []
     this._state = "active"
   }
 }

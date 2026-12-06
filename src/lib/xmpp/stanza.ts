@@ -1,5 +1,5 @@
 import { createElement as h } from "../xml/createElement"
-import type { XmlNode } from "../xml/xmlElement"
+import type { XmlAttributes, XmlNode } from "../xml/xmlElement"
 import { Namespaces } from "./namespaces"
 import type { DefinedConditions, ErrorType } from "./xmpp.errors"
 
@@ -16,7 +16,7 @@ export function iqErrorStanza(attrs: IqStanzaAttrs, errorType: ErrorType, condit
   return iqStanza("error", attrs, h("error", { type: errorType }, h(condition, { xmlns: Namespaces.STANZAS })))
 }
 
-export function presenceStanza(attrs?: Record<string, string>, children?: XmlNode) {
+export function presenceStanza(attrs?: XmlAttributes, children?: XmlNode) {
   return h("presence", { xmlns: Namespaces.CLIENT, ...attrs }, children)
 }
 

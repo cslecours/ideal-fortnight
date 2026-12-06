@@ -1,6 +1,7 @@
 import { createElement } from "../../xml/createElement"
 import { isElement } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
+import { BaseXMPPPlugin } from "../BasePlugin"
 import { Namespaces } from "../namespaces"
 import { type XMPPConnection, XMPPConnectionState } from "../XMPPConnection"
 import { type DefinedConditions, StanzaError } from "../xmpp.errors"
@@ -60,14 +61,13 @@ export function parseSmFailed(element: Element): StanzaError {
   return new StanzaError("cancel", condition ?? "undefined-condition")
 }
 
-export class StreamManagementPlugin {
+export class StreamManagementPlugin extends BaseXMPPPlugin {
   private smContext: StreamManagementContext = { enabled: false, resume: false, max: undefined, id: undefined }
   private counts = { incoming: 0, outgoing: 0 }
   private lastAckedOutgoing = 0
   private unackedQueue: QueuedStanza[] = []
   private stanzasSinceLastRequest = 0
   private justResumed = false
-  private cleanups: Array<() => void> = []
 
   private readonly wantResume: boolean
   private readonly requestAckThreshold: number
@@ -80,6 +80,7 @@ export class StreamManagementPlugin {
     private connection: XMPPConnection,
     options: StreamManagementOptions = {}
   ) {
+    super()
     this.wantResume = options.resume ?? true
     this.requestAckThreshold = options.requestAckThreshold ?? 5
     this.onEnabled = options.onEnabled
@@ -87,7 +88,7 @@ export class StreamManagementPlugin {
     this.onResumed = options.onResumed
     this.onStateChange = options.onStateChange
 
-    this.cleanups.push(
+    this.addCleanup(
       this.connection.onOutgoingMessage(STANZA_FILTERS, (stanza) => {
         if (!this.smContext.enabled) {
           return
@@ -103,7 +104,7 @@ export class StreamManagementPlugin {
       })
     )
 
-    this.cleanups.push(
+    this.addCleanup(
       this.connection.on(STANZA_FILTERS, () => {
         if (this.smContext.enabled) {
           this.counts.incoming = incrementHandledCount(this.counts.incoming)
@@ -113,7 +114,7 @@ export class StreamManagementPlugin {
     )
 
     // Respond to server <r/> with <a h="incoming"/>
-    this.cleanups.push(
+    this.addCleanup(
       this.connection.on({ tagName: "r", xmlns: SM_NAMESPACE }, () => {
         if (!this.smContext.enabled) {
           return
@@ -123,7 +124,7 @@ export class StreamManagementPlugin {
     )
 
     // Process server <a h="..."/> to prune acknowledged outbound stanzas
-    this.cleanups.push(
+    this.addCleanup(
       this.connection.on({ tagName: "a", xmlns: SM_NAMESPACE }, (el) => {
         if (!this.smContext.enabled) {
           return
@@ -139,10 +140,10 @@ export class StreamManagementPlugin {
 
     // Register stream resumption hook before resource bind
     if (typeof this.connection.registerStreamResumeHook === "function") {
-      this.cleanups.push(this.connection.registerStreamResumeHook(() => this.tryResume()))
+      this.addCleanup(this.connection.registerStreamResumeHook(() => this.tryResume()))
     }
 
-    this.cleanups.push(
+    this.addCleanup(
       this.connection.onConnectionStatusChange(async (status) => {
         if (status === XMPPConnectionState.Disconnecting) {
           // Explicit disconnect invalidates any resumable SM session
@@ -242,11 +243,7 @@ export class StreamManagementPlugin {
     this.onStateChange?.()
   }
 
-  dispose(): void {
-    for (const cleanup of this.cleanups) {
-      cleanup()
-    }
-    this.cleanups = []
+  protected override onDispose(): void {
     this.reset()
   }
 

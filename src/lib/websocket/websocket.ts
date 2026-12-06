@@ -1,13 +1,23 @@
 import { BehaviorSubject, Subject } from "rxjs"
 import { ConnectionStatus } from "./websocket.models"
 
+export interface WebsocketOptions {
+  /** Log raw WebSocket frames and lifecycle events to the console (default: false). */
+  debug?: boolean
+}
+
 export class Websocket {
   private socket: WebSocket | undefined
+  public debug: boolean
 
   private _messageSubject = new Subject<string>()
   private _outgoingMessagesSubject = new Subject<string | Blob | BufferSource>()
   private _errorSubject = new Subject<unknown>()
   private _connectionStatusSubject = new BehaviorSubject<ConnectionStatus>(ConnectionStatus.Closed)
+
+  constructor(options: WebsocketOptions = {}) {
+    this.debug = options.debug ?? false
+  }
 
   public get connectionStatus$() {
     return this._connectionStatusSubject.asObservable()
@@ -19,6 +29,10 @@ export class Websocket {
 
   public get message$() {
     return this._messageSubject.asObservable()
+  }
+
+  public get error$() {
+    return this._errorSubject.asObservable()
   }
 
   public get isOpen(): boolean {
@@ -39,12 +53,20 @@ export class Websocket {
     this.socket?.close(1000)
   }
 
-  private colorConsole(code: string, text: string) {
-    return `${code}${text}\u001b[0m`
+  private logDebug(colorCode: string, label: string, payload?: unknown) {
+    if (!this.debug) {
+      return
+    }
+    const prefix = `${colorCode}${label.padEnd(20)}\u001b[0m`
+    if (payload !== undefined) {
+      console.log(prefix, payload, "\n")
+    } else {
+      console.log(prefix, "\n")
+    }
   }
 
   send(data: string | Blob | BufferSource) {
-    console.log(this.colorConsole("\u001b[32m", "⬆ Send".padEnd(20)), data, "\n")
+    this.logDebug("\u001b[32m", "⬆ Send", data)
     if (this.socket?.readyState !== WebSocket.OPEN) {
       throw new Error("Socket is not open")
     }
@@ -53,22 +75,23 @@ export class Websocket {
   }
 
   onMessage(ev: MessageEvent<string>): void {
-    console.log(this.colorConsole("\u001b[31m", "⬇ Recv".padEnd(20)), ev.data, "\n")
+    this.logDebug("\u001b[36m", "⬇ Recv", ev.data)
     this._messageSubject.next(ev.data)
   }
 
   onError(ev: Event): void {
-    console.log(this.colorConsole("\u001b[31m", "ERROR".padEnd(20)), "\n")
+    this.logDebug("\u001b[31m", "ERROR")
     this._connectionStatusSubject.next(ConnectionStatus.Failed)
     this._errorSubject.next(ev)
   }
 
   onClose(_ev: CloseEvent): void {
-    console.log(this.colorConsole("\u001b[31m", "CLOSE".padEnd(20)), "\n")
+    this.logDebug("\u001b[33m", "CLOSE")
     this._connectionStatusSubject.next(ConnectionStatus.Closed)
   }
+
   onOpen(_ev: Event): void {
-    console.log(this.colorConsole("\u001b[31m", "OPEN".padEnd(20)), "\n")
+    this.logDebug("\u001b[32m", "OPEN")
     this._connectionStatusSubject.next(ConnectionStatus.Open)
   }
 }

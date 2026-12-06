@@ -1,9 +1,10 @@
 import { createElement } from "../../xml/createElement"
 import type { XmlElement } from "../../xml/xmlElement"
+import { BaseXMPPPlugin } from "../BasePlugin"
 import type { DiscoPlugin } from "../disco/discoPlugin"
 import { Namespaces } from "../namespaces"
 import { type XMPPConnection, XMPPConnectionState } from "../XMPPConnection"
-import { detectErrors, StanzaError } from "../xmpp.errors"
+import { StanzaError } from "../xmpp.errors"
 
 // XEP-0199: XMPP Ping — https://xmpp.org/extensions/xep-0199.html
 
@@ -33,8 +34,7 @@ export function pingElement(): XmlElement {
   return createElement("ping", { xmlns: Namespaces.PING })
 }
 
-export class PingPlugin {
-  private cleanups: Array<() => void> = []
+export class PingPlugin extends BaseXMPPPlugin {
   private timer?: ReturnType<typeof setInterval>
   private missedPings = 0
   private keepaliveInFlight = false
@@ -49,6 +49,7 @@ export class PingPlugin {
     private connection: XMPPConnection,
     options: PingPluginOptions = {}
   ) {
+    super()
     this.intervalMs = options.intervalMs
     this.timeoutMs = options.timeoutMs ?? DEFAULT_PING_TIMEOUT_MS
     this.maxMissedPings = Math.max(1, options.maxMissedPings ?? DEFAULT_MAX_MISSED_PINGS)
@@ -56,15 +57,13 @@ export class PingPlugin {
     this.onPingCallback = options.onPing
     this.onTimeoutCallback = options.onTimeout
 
-    if (options.disco) {
-      void options.disco.addFeature(Namespaces.PING)
-    }
+    this.registerFeature(options.disco, Namespaces.PING)
 
     // XEP-0199 §4.1: respond to incoming <ping xmlns="urn:xmpp:ping"/> IQ get with empty <iq type="result"/>
-    this.cleanups.push(this.connection.registerIqHandler({ type: "get", childTagName: "ping", xmlns: Namespaces.PING }, () => undefined))
+    this.addCleanup(this.connection.registerIqHandler({ type: "get", childTagName: "ping", xmlns: Namespaces.PING }, () => undefined))
 
     if (this.intervalMs && this.intervalMs > 0 && options.autoStart !== false) {
-      this.cleanups.push(
+      this.addCleanup(
         this.connection.onConnectionStatusChange((status) => {
           if (status === XMPPConnectionState.Connected) {
             this.startKeepalive()
@@ -86,8 +85,7 @@ export class PingPlugin {
   async ping(to?: string, timeoutMs = this.timeoutMs): Promise<number> {
     const startedAt = this.now()
     const attrs = to ? { to } : {}
-    const response = await this.connection.sendIq("get", attrs, pingElement(), timeoutMs)
-    detectErrors(response)
+    await this.connection.sendIq("get", attrs, pingElement(), timeoutMs)
     return Math.max(0, this.now() - startedAt)
   }
 
@@ -151,11 +149,7 @@ export class PingPlugin {
     }
   }
 
-  dispose(): void {
+  protected override onDispose(): void {
     this.stopKeepalive()
-    for (const cleanup of this.cleanups) {
-      cleanup()
-    }
-    this.cleanups = []
   }
 }

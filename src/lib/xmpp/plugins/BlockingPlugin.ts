@@ -1,11 +1,12 @@
 import { createElement } from "../../xml/createElement"
-import { isElement } from "../../xml/parseXml"
+import { findChildElement, isElement } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
 import type { DiscoPlugin } from "../disco/discoPlugin"
 import { getBareJidFromJid } from "../jid"
 import { Namespaces } from "../namespaces"
 import type { XMPPPluginAPI } from "../XMPP.api"
-import { detectErrors, StanzaError } from "../xmpp.errors"
+import { StanzaError } from "../xmpp.errors"
 
 // XEP-0191: Blocking Command — https://xmpp.org/extensions/xep-0191.html
 
@@ -48,22 +49,22 @@ function extractItemJids(container: Element): string[] {
     .filter((jid) => jid.length > 0)
 }
 
-export class BlockingPlugin {
+export class BlockingPlugin extends BaseXMPPPlugin {
   private blocklist = new Set<string>()
-  private listeners = new Set<(event: BlocklistChangeEvent) => void>()
-  private cleanups: Array<() => void> = []
+  private listeners = new ListenerSet<[event: BlocklistChangeEvent]>()
   private readonly disco?: DiscoPlugin
 
   constructor(
     private xmpp: XMPPPluginAPI,
     options: BlockingPluginOptions = {}
   ) {
+    super()
     this.disco = options.disco
     if (options.onBlocklistChange) {
       this.listeners.add(options.onBlocklistChange)
     }
 
-    this.cleanups.push(
+    this.addCleanup(
       this.xmpp.registerIqHandler({ type: "set", childTagName: "block", xmlns: Namespaces.BLOCKING }, (iq, child) => {
         this.validatePushSender(iq)
         const jids = extractItemJids(child)
@@ -75,7 +76,7 @@ export class BlockingPlugin {
       })
     )
 
-    this.cleanups.push(
+    this.addCleanup(
       this.xmpp.registerIqHandler({ type: "set", childTagName: "unblock", xmlns: Namespaces.BLOCKING }, (iq, child) => {
         this.validatePushSender(iq)
         const jids = extractItemJids(child)
@@ -111,9 +112,7 @@ export class BlockingPlugin {
       jids,
       blocklist: Array.from(this.blocklist),
     }
-    for (const listener of this.listeners) {
-      listener(event)
-    }
+    this.listeners.emit(event)
   }
 
   async isSupported(): Promise<boolean> {
@@ -136,11 +135,8 @@ export class BlockingPlugin {
   /** Fetch the full blocklist from the server (XEP-0191 §3.1). */
   async getBlocklist(): Promise<string[]> {
     const result = await this.xmpp.sendIq("get", {}, blocklistQueryElement())
-    detectErrors(result)
 
-    const listEl = Array.from(result.childNodes).find(
-      (n): n is Element => isElement(n) && n.tagName === "blocklist" && n.getAttribute("xmlns") === Namespaces.BLOCKING
-    )
+    const listEl = findChildElement(result, "blocklist", Namespaces.BLOCKING)
     const jids = listEl ? extractItemJids(listEl) : []
     this.blocklist = new Set(jids)
     return Array.from(this.blocklist)
@@ -151,8 +147,7 @@ export class BlockingPlugin {
     if (jids.length === 0) {
       return
     }
-    const result = await this.xmpp.sendIq("set", {}, blockElement(jids))
-    detectErrors(result)
+    await this.xmpp.sendIq("set", {}, blockElement(jids))
     for (const jid of jids) {
       this.blocklist.add(jid)
     }
@@ -160,8 +155,7 @@ export class BlockingPlugin {
 
   /** Unblock specific JIDs, or unblock all JIDs when `jids` is omitted or empty (XEP-0191 §3.3-3.4). */
   async unblock(jids?: string[]): Promise<void> {
-    const result = await this.xmpp.sendIq("set", {}, unblockElement(jids))
-    detectErrors(result)
+    await this.xmpp.sendIq("set", {}, unblockElement(jids))
     if (!jids || jids.length === 0) {
       this.blocklist.clear()
     } else {
@@ -172,17 +166,10 @@ export class BlockingPlugin {
   }
 
   onBlocklistChange(callback: (event: BlocklistChangeEvent) => void): () => void {
-    this.listeners.add(callback)
-    return () => {
-      this.listeners.delete(callback)
-    }
+    return this.listeners.add(callback)
   }
 
-  dispose(): void {
-    for (const cleanup of this.cleanups) {
-      cleanup()
-    }
-    this.cleanups = []
+  protected override onDispose(): void {
     this.listeners.clear()
     this.blocklist.clear()
   }

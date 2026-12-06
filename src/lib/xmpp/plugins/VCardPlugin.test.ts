@@ -1,10 +1,48 @@
+import { BehaviorSubject, Subject } from "rxjs"
 import { describe, expect, it } from "vitest"
+import type { Websocket } from "../../websocket/websocket"
+import { ConnectionStatus } from "../../websocket/websocket.models"
 import { parseXml } from "../../xml/parseXml"
 import { render } from "../../xml/render"
 import type { XmlElement } from "../../xml/xmlElement"
 import type { XMPPPluginAPI } from "../XMPP.api"
+import { XMPPConnection } from "../XMPPConnection"
 import { StanzaError } from "../xmpp.errors"
 import { buildVCardElement, parseVCard, VCardTempPlugin } from "./VCardPlugin"
+
+class FakeWebsocket {
+  private _status$ = new BehaviorSubject<ConnectionStatus>(ConnectionStatus.Open)
+  private _message$ = new Subject<string>()
+  public sent: string[] = []
+
+  get connectionStatus$() {
+    return this._status$.asObservable()
+  }
+
+  get message$() {
+    return this._message$.asObservable()
+  }
+
+  get isOpen() {
+    return this._status$.value === ConnectionStatus.Open
+  }
+
+  connect() {
+    this._status$.next(ConnectionStatus.Open)
+  }
+
+  send(data: string) {
+    this.sent.push(data)
+  }
+
+  close() {
+    this._status$.next(ConnectionStatus.Closed)
+  }
+
+  receive(xml: string) {
+    this._message$.next(xml)
+  }
+}
 
 describe("XEP-0054 VCardTempPlugin", () => {
   it("parses <PHOTO> <TYPE> and <BINVAL> children separately along with standard vCard fields", async () => {
@@ -65,18 +103,25 @@ describe("XEP-0054 VCardTempPlugin", () => {
     expect(reparsed).toEqual({ fn: "Bob", photo: { extval: "https://example.com/a.png" } })
   })
 
-  it("throws StanzaError via detectErrors() when server returns an IQ error", async () => {
-    const mockXmpp = {
-      async sendIq() {
-        return parseXml(
-          '<iq xmlns="jabber:client" type="error" id="vc-err">' +
-            '<error type="cancel"><item-not-found xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/></error></iq>'
-        )
-      },
-    } as unknown as XMPPPluginAPI
+  it("rejects with StanzaError when server returns an IQ error", async () => {
+    const ws = new FakeWebsocket()
+    const conn = new XMPPConnection(ws as unknown as Websocket)
+    const plugin = new VCardTempPlugin(conn)
 
-    const plugin = new VCardTempPlugin(mockXmpp)
-    await expect(plugin.retrieveInfo("missing@example.com")).rejects.toBeInstanceOf(StanzaError)
-    await expect(plugin.setInfo({ fn: "Fail" })).rejects.toBeInstanceOf(StanzaError)
+    const retrievePromise = plugin.retrieveInfo("missing@example.com")
+    const retrieveId = parseXml(ws.sent[0]).getAttribute("id")
+    ws.receive(
+      `<iq xmlns="jabber:client" type="error" id="${retrieveId}">` +
+        '<error type="cancel"><item-not-found xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/></error></iq>'
+    )
+    await expect(retrievePromise).rejects.toBeInstanceOf(StanzaError)
+
+    const setPromise = plugin.setInfo({ fn: "Fail" })
+    const setId = parseXml(ws.sent[1]).getAttribute("id")
+    ws.receive(
+      `<iq xmlns="jabber:client" type="error" id="${setId}">` +
+        '<error type="cancel"><not-allowed xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/></error></iq>'
+    )
+    await expect(setPromise).rejects.toBeInstanceOf(StanzaError)
   })
 })

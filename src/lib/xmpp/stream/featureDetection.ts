@@ -2,7 +2,7 @@ import { isElement } from "../../xml/parseXml"
 import { Namespaces } from "../namespaces"
 
 export function isStreamFeatures(element: Element) {
-  return element.tagName === "stream:features"
+  return element.tagName === "stream:features" || (element.tagName === "features" && element.getAttribute("xmlns") === Namespaces.STREAM)
 }
 
 export function featureDetection(element: Element) {
@@ -21,7 +21,7 @@ export function hasFeature(features: ReturnType<typeof featureDetection> | undef
 
   const feature =
     features
-      ?.find((x) => x.name === featureName && (xmlns === undefined || x.xmlns === null || x.xmlns === xmlns))
+      ?.find((x) => x.name === featureName && (xmlns === undefined || x.xmlns === xmlns))
       ?.value.map((x) => x.textContent)
       .filter(<T>(x: T): x is NonNullable<T> => !!x)
       .flatMap((x) => x) || null

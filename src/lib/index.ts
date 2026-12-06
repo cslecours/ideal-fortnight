@@ -171,13 +171,6 @@ export {
   type OmemoTrustState,
 } from "./xmpp/omemo/OmemoStore"
 export {
-  createNodeFileOmemoStore,
-  IndexedDbOmemoStore,
-  type IndexedDbOmemoStoreOptions,
-  type OmemoSerializationBackend,
-  SerializedOmemoStore,
-} from "./xmpp/omemo/OmemoStorageAdapters"
-export {
   buildBundleElement,
   buildDeviceListElement,
   buildEncryptedElement,
@@ -295,16 +288,14 @@ export {
 } from "./xmpp/plugins/PubSubPlugin"
 export {
   buildSoftwareVersionElement,
-  parseSoftwareVersion,
-  type SoftwareVersion,
-  SoftwareVersionPlugin,
-  type SoftwareVersionPluginOptions,
-} from "./xmpp/plugins/SoftwareVersionPlugin"
-export {
   buildSoftwareVersionElement,
   parseSoftwareVersion,
+  parseSoftwareVersion,
+  type SoftwareVersion,
   type SoftwareVersion,
   SoftwareVersionPlugin,
+  SoftwareVersionPlugin,
+  type SoftwareVersionPluginOptions,
   type SoftwareVersionPluginOptions,
 } from "./xmpp/plugins/SoftwareVersionPlugin"
 export {

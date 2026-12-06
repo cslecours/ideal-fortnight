@@ -7,7 +7,9 @@ export { type BasicReturnType, fromElement } from "./xml/fromElement"
 export { findChildElement, getChildElements, getChildText, isElement, isTextNode, parseXml } from "./xml/parseXml"
 export { createDocumentElement, render } from "./xml/render"
 export type { XmlAttributes, XmlElement, XmlNode } from "./xml/xmlElement"
+export { type DoAuthOptions, doAuth } from "./xmpp/auth/auth"
 export type { AuthData } from "./xmpp/auth/auth.models"
+export { anonymousAuthChallenge, plainAuthChallenge, xOauth2Challenge } from "./xmpp/auth/sasl"
 export {
   type Bind2InlineOptions,
   computeHtInitialResponse,
@@ -33,6 +35,7 @@ export {
   type ScramMechanism,
   type ScramSession,
 } from "./xmpp/auth/scram"
+export { authResponseStanza, authStanza, bindStanza, closeStanza, openStanza } from "./xmpp/auth/XmlAuthMessages"
 export {
   buildCapabilities,
   type Capabilities,
@@ -137,6 +140,13 @@ export {
   type MucRoomState,
 } from "./xmpp/muc/MucPlugin"
 export { MucSubPlugin } from "./xmpp/muc/MucSubPlugin"
+export {
+  getRoomsSubscriptions,
+  type MucSubSubscriptionType,
+  type RoomAffiliation,
+  subscribeToRoom,
+  unsubscribeFromRoom,
+} from "./xmpp/muc/queries"
 export { Namespaces } from "./xmpp/namespaces"
 export {
   type DecryptFromDeviceParams,
@@ -253,6 +263,8 @@ export {
 } from "./xmpp/plugins/HttpUploadPlugin"
 export {
   type ArchivedMessage,
+  type MamQueryOptions,
+  type MamQueryResult,
   MessageArchiveManagementPlugin,
   parseMamResult,
   type QueryOptions,
@@ -260,11 +272,15 @@ export {
 } from "./xmpp/plugins/MessageArchive"
 export { PingPlugin, type PingPluginOptions, pingElement } from "./xmpp/plugins/PingPlugin"
 export {
+  incrementHandledCount,
+  parseSmEnabled,
+  parseSmFailed,
   resumeStream,
   SM_NAMESPACE,
   type StreamManagementContext,
   type StreamManagementOptions,
   StreamManagementPlugin,
+  type StreamManagementPluginOptions,
   withStreamManagement,
 } from "./xmpp/plugins/StreamManagement"
 export {
@@ -273,6 +289,7 @@ export {
   type VCard,
   type VCardName,
   type VCardPhoto,
+  VCardPlugin,
   type VCardPluginOptions,
   VCardTempPlugin,
 } from "./xmpp/plugins/VCardPlugin"
@@ -299,6 +316,7 @@ export {
   Roster,
   type RosterCacheSnapshot,
   type RosterItem,
+  RosterPlugin,
   type RosterPushItem,
   type RosterSubscription,
 } from "./xmpp/roster/RosterPlugin"
@@ -313,7 +331,7 @@ export {
   queryStanzaPart,
 } from "./xmpp/stanza"
 export { extractChannelBindingTypes, featureDetection, hasFeature, isStreamFeatures } from "./xmpp/stream/featureDetection"
-export type { IqHandler, IqHandlerCriteria, XMPPPluginAPI } from "./xmpp/XMPP.api"
+export type { IqHandler, IqHandlerCriteria, StanzaFilter, XMPPPluginAPI } from "./xmpp/XMPP.api"
 export {
   type ClientMessage,
   type ClientMessageSource,

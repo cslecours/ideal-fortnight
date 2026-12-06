@@ -3,7 +3,8 @@ import type { XmlElement } from "../../xml/xmlElement"
 import { BaseXMPPPlugin } from "../BasePlugin"
 import { Namespaces } from "../namespaces"
 import { hasFeature } from "../stream/featureDetection"
-import { type XMPPConnection, XMPPConnectionState } from "../XMPPConnection"
+import type { XMPPPluginAPI } from "../XMPP.api"
+import { XMPPConnectionState } from "../XMPPConnection"
 
 // XEP-0352: Client State Indication — https://xmpp.org/extensions/xep-0352.html
 
@@ -27,7 +28,7 @@ export class ClientStatePlugin extends BaseXMPPPlugin {
   private _state: ClientState = "active"
   private unbindVisibility?: () => void
 
-  constructor(private connection: XMPPConnection) {
+  constructor(private connection: XMPPPluginAPI) {
     super()
     // XEP-0352 §4.1: new streams start in the active state
     this.addCleanup(

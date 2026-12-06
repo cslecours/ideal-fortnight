@@ -2,7 +2,6 @@ import { createElement } from "../../xml/createElement"
 import { findChildElement, isElement } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
 import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
-import { capabilitiesCache } from "../disco/caps/capabilitiesCache"
 import type { DiscoPlugin } from "../disco/discoPlugin"
 import { getBareJidFromJid } from "../jid"
 import { Namespaces } from "../namespaces"
@@ -116,11 +115,7 @@ export class ChatStatesPlugin extends BaseXMPPPlugin {
     if (!this.disco) {
       return false
     }
-    const peerCapsInfo = this.disco.getPeerCapsInfo(jid)
-    if (!peerCapsInfo) {
-      return false
-    }
-    const cachedCaps = capabilitiesCache.get(peerCapsInfo.ver)
+    const cachedCaps = this.disco.getCachedPeerCapabilities(jid)
     if (!cachedCaps) {
       return false
     }

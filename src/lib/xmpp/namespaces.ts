@@ -54,6 +54,8 @@ export const Namespaces = {
   MUC_USER: "http://jabber.org/protocol/muc#user",
   MUC_ROOMCONF: "http://jabber.org/protocol/muc#roomconfig",
   MUC_REGISTER: "jabber:iq:register",
+  MUCSUB: "urn:xmpp:mucsub:0",
+  MUCSUB_NODES: "urn:xmpp:mucsub:nodes",
   // XMPP.Roster
   ROSTER_VER: "urn:xmpp:features:rosterver",
   NICK: "http://jabber.org/protocol/nick",

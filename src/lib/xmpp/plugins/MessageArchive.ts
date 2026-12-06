@@ -9,12 +9,12 @@ import { buildRsmSet, parseRsmSet, type RsmSet } from "../extensions/rsm"
 import { getBareJidFromJid } from "../jid"
 import { Namespaces } from "../namespaces"
 import { iqStanza, queryStanzaPart } from "../stanza"
-import type { XMPPConnection } from "../XMPPConnection"
+import type { XMPPPluginAPI } from "../XMPP.api"
 import { detectErrors } from "../xmpp.errors"
 
 export type { RsmSet }
 
-export interface QueryOptions {
+export interface MamQueryOptions {
   /** Archive JID (omit to query your own archive). */
   jid?: string
   queryid?: string
@@ -37,6 +37,9 @@ export interface QueryOptions {
   max?: number
 }
 
+/** @deprecated Use `MamQueryOptions`. */
+export type QueryOptions = MamQueryOptions
+
 export interface ArchivedMessage {
   archiveId: string
   queryId?: string
@@ -50,15 +53,18 @@ export interface ArchivedMessage {
   rawResult: Element
 }
 
-export interface QueryResult {
+export interface MamQueryResult {
   results: Element[]
   messages: ArchivedMessage[]
   fin: { complete: boolean }
   set: RsmSet
   hasNextPage: boolean
-  nextPageParams: () => false | QueryOptions
-  previousPageParams: () => false | QueryOptions
+  nextPageParams: () => false | MamQueryOptions
+  previousPageParams: () => false | MamQueryOptions
 }
+
+/** @deprecated Use `MamQueryResult`. */
+export type QueryResult = MamQueryResult
 
 function findMamResult(element: Element): Element | undefined {
   return findChildElement(element, "result", Namespaces.MAM)
@@ -98,7 +104,7 @@ function toIsoString(value: Date | string | undefined): string | undefined {
   return value instanceof Date ? value.toISOString() : value
 }
 
-function buildMamFilterForm(options: QueryOptions): XmlElement | undefined {
+function buildMamFilterForm(options: MamQueryOptions): XmlElement | undefined {
   const hasFilter =
     options.with !== undefined ||
     options.start !== undefined ||
@@ -133,11 +139,11 @@ function matchesArchiveFrom(fromAttr: string | null, targetJid: string | undefin
 }
 
 export class MessageArchiveManagementPlugin extends BaseXMPPPlugin {
-  constructor(private xmpp: XMPPConnection) {
+  constructor(private xmpp: XMPPPluginAPI) {
     super()
   }
 
-  query(options: QueryOptions, queryChildren: XmlElement[] = []): Promise<QueryResult> {
+  query(options: MamQueryOptions, queryChildren: XmlElement[] = []): Promise<MamQueryResult> {
     const result: Element[] = []
     const messages: ArchivedMessage[] = []
     const id = crypto.randomUUID()
@@ -157,7 +163,7 @@ export class MessageArchiveManagementPlugin extends BaseXMPPPlugin {
       ...(options.flipPage ? [createElement("flip-page")] : []),
     ]
 
-    const sharedPaginationFields: Omit<QueryOptions, "queryid" | "before" | "after"> = {
+    const sharedPaginationFields: Omit<MamQueryOptions, "queryid" | "before" | "after"> = {
       jid: options.jid,
       max: options.max,
       ...(options.with !== undefined ? { with: options.with } : {}),

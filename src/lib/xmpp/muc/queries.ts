@@ -1,19 +1,21 @@
 import { createElement as h } from "../../xml/createElement"
-
-const namespacePrefix = "urn:xmpp:mucsub"
-
-const namespace = `${namespacePrefix}:0`
-export const getRoomsSubscriptions = () => {
-  return h("subscriptions", { xmlns: namespace })
-}
-
-export const subscribeToRoom = (nick?: string) => {
-  return h("subscribe", { xmlns: namespace, nick }, h("event", { node: `${namespacePrefix}:nodes:messages` }))
-}
-
-export const unsubscribeFromRoom = () => {
-  return h("unsubscribe", { xmlns: namespace })
-}
+import { Namespaces } from "../namespaces"
 
 export type MucSubSubscriptionType = "presence" | "messages" | "affiliations" | "subscribers" | "config" | "subject" | "system"
 export type RoomAffiliation = "member" | "owner" | "admin"
+
+export const getRoomsSubscriptions = () => {
+  return h("subscriptions", { xmlns: Namespaces.MUCSUB })
+}
+
+export const subscribeToRoom = (nick?: string, nodes: MucSubSubscriptionType[] = ["messages"]) => {
+  return h(
+    "subscribe",
+    { xmlns: Namespaces.MUCSUB, nick },
+    nodes.map((node) => h("event", { node: `${Namespaces.MUCSUB_NODES}:${node}` }))
+  )
+}
+
+export const unsubscribeFromRoom = () => {
+  return h("unsubscribe", { xmlns: Namespaces.MUCSUB })
+}

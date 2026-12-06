@@ -7,7 +7,8 @@ import type { DelayInfo } from "../extensions/delay"
 import { parseForwarded } from "../extensions/forwarding"
 import { getBareJidFromJid } from "../jid"
 import { Namespaces } from "../namespaces"
-import { type XMPPConnection, XMPPConnectionState } from "../XMPPConnection"
+import type { XMPPPluginAPI } from "../XMPP.api"
+import { XMPPConnectionState } from "../XMPPConnection"
 
 // XEP-0280: Message Carbons — https://xmpp.org/extensions/xep-0280.html
 
@@ -92,7 +93,7 @@ export class CarbonsPlugin extends BaseXMPPPlugin {
   private listeners = new ListenerSet<[carbon: CarbonMessage]>()
 
   constructor(
-    private connection: XMPPConnection,
+    private connection: XMPPPluginAPI,
     private options: CarbonsPluginOptions = {}
   ) {
     super()
@@ -168,7 +169,8 @@ export class CarbonsPlugin extends BaseXMPPPlugin {
   }
 }
 
-export function withCarbons(connection: XMPPConnection, options?: CarbonsPluginOptions): XMPPConnection {
+/** @deprecated Instantiate `new CarbonsPlugin(connection, options)` or use `client.register(...)` so you can call `dispose()`. */
+export function withCarbons<T extends XMPPPluginAPI>(connection: T, options?: CarbonsPluginOptions): T {
   new CarbonsPlugin(connection, options)
   return connection
 }

@@ -26,6 +26,7 @@ import {
   getResourceFromJid,
   HttpUploadPlugin,
   isMarkable,
+  type MamQueryResult,
   MessageArchiveManagementPlugin,
   type MucMessage,
   MucPlugin,
@@ -44,10 +45,9 @@ import {
   parsePubSubEvents,
   parseXml,
   privateCarbonHint,
-  type QueryResult,
-  Roster,
   type RosterCacheSnapshot,
   type RosterItem,
+  RosterPlugin,
   reactionsElement,
   receiptRequestElement,
   render as renderXml,
@@ -206,7 +206,7 @@ export class AppComponent extends LitElement {
 
   // Messages & composer state
   @state() private messagesByConv = new Map<string, ChatMessageItem[]>()
-  @state() private mamResultsByConv = new Map<string, QueryResult>()
+  @state() private mamResultsByConv = new Map<string, MamQueryResult>()
   @state() private loadingHistory = false
   @state() private uploadingFile = false
   @state() private replyingTo?: ChatMessageItem
@@ -266,7 +266,7 @@ export class AppComponent extends LitElement {
     },
   })
   discoPlugin = new DiscoPlugin(this.connection)
-  rosterPlugin = new Roster(this.connection, loadCachedRoster())
+  rosterPlugin = new RosterPlugin(this.connection, loadCachedRoster())
   presencePlugin = new PresencePlugin(this.connection)
   carbonsPlugin = new CarbonsPlugin(this.connection, {
     disco: this.discoPlugin,

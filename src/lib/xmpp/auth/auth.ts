@@ -103,14 +103,3 @@ export async function doAuth(xmpp: XMPPPluginAPI, mechanisms: string[], auth: Au
   }
   throw new SASLError("unexpected-sasl-response")
 }
-
-export function handleAuthResult(element: Element): true | null {
-  const reply = parseSaslReply(element)
-  if (!reply) {
-    return null
-  }
-  if (reply.type === "success") {
-    return true
-  }
-  throw new Error(`Not supported ${reply.type}`)
-}

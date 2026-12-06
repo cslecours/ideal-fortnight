@@ -3,7 +3,8 @@ import type { XmlElement } from "../../xml/xmlElement"
 import { BaseXMPPPlugin } from "../BasePlugin"
 import type { DiscoPlugin } from "../disco/discoPlugin"
 import { Namespaces } from "../namespaces"
-import { type XMPPConnection, XMPPConnectionState } from "../XMPPConnection"
+import type { XMPPPluginAPI } from "../XMPP.api"
+import { XMPPConnectionState } from "../XMPPConnection"
 import { StanzaError } from "../xmpp.errors"
 
 // XEP-0199: XMPP Ping — https://xmpp.org/extensions/xep-0199.html
@@ -46,7 +47,7 @@ export class PingPlugin extends BaseXMPPPlugin {
   private readonly onTimeoutCallback?: (missedCount: number, error: unknown) => void
 
   constructor(
-    private connection: XMPPConnection,
+    private connection: XMPPPluginAPI,
     options: PingPluginOptions = {}
   ) {
     super()

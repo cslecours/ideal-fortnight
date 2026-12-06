@@ -173,6 +173,22 @@ export class XMPPClient {
     return this
   }
 
+  /**
+   * Register a `BaseXMPPPlugin` (or any disposable plugin instance) under `name`,
+   * automatically disposing it on `client.dispose()` and returning the typed instance.
+   */
+  register<T extends { dispose?(): void }>(name: string, plugin: T, features?: string[]): T {
+    this.use({
+      name,
+      features,
+      install: () => {},
+      dispose: () => {
+        plugin.dispose?.()
+      },
+    })
+    return plugin
+  }
+
   /** Retrieve a registered plugin by name. */
   getPlugin<T extends XMPPPlugin = XMPPPlugin>(name: string): T | undefined {
     return this.plugins.get(name) as T | undefined

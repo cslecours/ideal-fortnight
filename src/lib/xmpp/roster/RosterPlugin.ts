@@ -61,7 +61,7 @@ const rosterReducer = (state: RosterItem[], item: RosterPushItem): RosterItem[] 
   return [...state.filter((x) => x.jid !== item.jid), normalized]
 }
 
-export class Roster extends BaseXMPPPlugin {
+export class RosterPlugin extends BaseXMPPPlugin {
   state: RosterItem[] = []
   version?: string
   private pushListeners = new ListenerSet<[item: RosterPushItem, roster: RosterItem[], version?: string]>()
@@ -186,3 +186,6 @@ export class Roster extends BaseXMPPPlugin {
     this.pushListeners.clear()
   }
 }
+
+/** @deprecated Use `RosterPlugin`. */
+export { RosterPlugin as Roster }

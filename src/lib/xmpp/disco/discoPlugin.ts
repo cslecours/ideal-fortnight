@@ -28,6 +28,8 @@ export interface DiscoPluginOptions {
   enableResponder?: boolean
   /** Automatically attach XEP-0115 <c/> element to outgoing available presence (default: true). */
   attachCapsToPresence?: boolean
+  /** Optional capabilities cache map (defaults to the shared `capabilitiesCache`). */
+  cache?: Map<string, Capabilities>
 }
 
 const DEFAULT_CAPS_NODE = "https://github.com/ideal-fortnight/xmpp"
@@ -44,12 +46,14 @@ export class DiscoPlugin extends BaseXMPPPlugin {
   private cachedCapsElement?: XmlElement
   private verPromise: Promise<string>
   private peerCaps = new Map<string, PeerCapsInfo>()
+  private readonly cache: Map<string, Capabilities>
 
   constructor(
     private xmpp: XMPPPluginAPI,
     options: DiscoPluginOptions = {}
   ) {
     super()
+    this.cache = options.cache ?? capabilitiesCache
     this.node = options.node ?? DEFAULT_CAPS_NODE
     this.identities = options.identities ? [...options.identities] : [...DEFAULT_IDENTITIES]
     for (const feature of new Set([...DEFAULT_FEATURES, ...(options.features ?? [])])) {
@@ -188,12 +192,18 @@ export class DiscoPlugin extends BaseXMPPPlugin {
     return this.peerCaps.get(fullJid)
   }
 
+  /** Synchronously return cached capabilities for `fullJid` if known from its `<c/>` ver hash. */
+  getCachedPeerCapabilities(fullJid: string): Capabilities | undefined {
+    const info = this.peerCaps.get(fullJid)
+    return info ? this.cache.get(info.ver) : undefined
+  }
+
   async getPeerCapabilities(fullJid: string): Promise<Capabilities | undefined> {
     const info = this.peerCaps.get(fullJid)
     if (!info) {
       return undefined
     }
-    const cached = capabilitiesCache.get(info.ver)
+    const cached = this.cache.get(info.ver)
     if (cached) {
       return cached
     }
@@ -213,7 +223,7 @@ export class DiscoPlugin extends BaseXMPPPlugin {
       if (!ver) {
         throw new Error("node has no ver")
       }
-      const cachedCapabilities = capabilitiesCache.get(ver)
+      const cachedCapabilities = this.cache.get(ver)
       if (cachedCapabilities) {
         return cachedCapabilities
       }
@@ -223,7 +233,7 @@ export class DiscoPlugin extends BaseXMPPPlugin {
     if (ver) {
       // XEP-0115 §5.4: only cache capabilities if the computed verification string matches 'ver'
       if ((await toVerHash(capabilities)) === ver) {
-        capabilitiesCache.set(ver, capabilities)
+        this.cache.set(ver, capabilities)
       }
     }
 

@@ -6,7 +6,7 @@ import type { XmlElement } from "../../xml/xmlElement"
 import { Namespaces } from "../namespaces"
 import { enableCarbon } from "../plugins/Carbon"
 import { csiInactiveElement } from "../plugins/ClientStatePlugin"
-import { parseSmEnabled, resumeStream, SM_NAMESPACE, type StreamManagementContext } from "../plugins/StreamManagement"
+import { parseSmEnabled, resumeStream, type StreamManagementContext } from "../plugins/StreamManagement"
 import type { featureDetection } from "../stream/featureDetection"
 import type { XMPPPluginAPI } from "../XMPP.api"
 import { SASLError } from "../xmpp.errors"
@@ -166,7 +166,7 @@ export function parseSasl2Feature(features: ReturnType<typeof featureDetection> 
             }
           }
         }
-      } else if (inlineChild.tagName === "sm" && childXmlns === SM_NAMESPACE) {
+      } else if (inlineChild.tagName === "sm" && childXmlns === Namespaces.SM) {
         sm = true
       } else if (inlineChild.tagName === "fast" && childXmlns === Namespaces.FAST) {
         for (const mech of Array.from(inlineChild.childNodes).filter(isElement)) {
@@ -250,9 +250,9 @@ function buildBind2Element(
 
   const supportsFeature = (ns: string) => advertisedBindFeatures.length === 0 || advertisedBindFeatures.includes(ns)
 
-  if (bind2Opts.enableSm && supportsFeature(SM_NAMESPACE)) {
+  if (bind2Opts.enableSm && supportsFeature(Namespaces.SM)) {
     const wantResume = typeof bind2Opts.enableSm === "object" ? (bind2Opts.enableSm.resume ?? true) : true
-    children.push(h("enable", { xmlns: SM_NAMESPACE, resume: wantResume ? "true" : undefined }))
+    children.push(h("enable", { xmlns: Namespaces.SM, resume: wantResume ? "true" : undefined }))
   }
 
   if (bind2Opts.enableCarbons && supportsFeature(Namespaces.CARBONS)) {
@@ -323,7 +323,7 @@ function parseSasl2Success(
   if (boundEl) {
     bound = true
     const boundChildren = Array.from(boundEl.childNodes).filter(isElement)
-    const enabledEl = boundChildren.find((el) => el.tagName === "enabled" && el.getAttribute("xmlns") === SM_NAMESPACE)
+    const enabledEl = boundChildren.find((el) => el.tagName === "enabled" && el.getAttribute("xmlns") === Namespaces.SM)
     if (enabledEl) {
       smEnabled = parseSmEnabled(enabledEl)
     }
@@ -336,7 +336,7 @@ function parseSasl2Success(
     }
   }
 
-  const resumedEl = children.find((el) => el.tagName === "resumed" && el.getAttribute("xmlns") === SM_NAMESPACE)
+  const resumedEl = children.find((el) => el.tagName === "resumed" && el.getAttribute("xmlns") === Namespaces.SM)
   if (resumedEl) {
     const previd = resumedEl.getAttribute("previd") ?? ""
     const hAttr = resumedEl.getAttribute("h")

@@ -3,9 +3,11 @@ import { isElement } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
 import { BaseXMPPPlugin } from "../BasePlugin"
 import { Namespaces } from "../namespaces"
-import { type XMPPConnection, XMPPConnectionState } from "../XMPPConnection"
+import type { XMPPPluginAPI } from "../XMPP.api"
+import { XMPPConnectionState } from "../XMPPConnection"
 import { type DefinedConditions, StanzaError } from "../xmpp.errors"
 
+/** @deprecated Use `Namespaces.SM` directly. */
 export const SM_NAMESPACE = Namespaces.SM
 
 const STANZA_FILTERS = [{ tagName: "iq" }, { tagName: "presence" }, { tagName: "message" }]
@@ -17,7 +19,7 @@ export interface StreamManagementContext {
   id: string | undefined
 }
 
-export interface StreamManagementOptions {
+export interface StreamManagementPluginOptions {
   /** Request stream resumption support when enabling SM (default: true). */
   resume?: boolean
   /** Send an automatic <r/> ack request every N unacked outgoing stanzas (default: 5; set 0 to disable). */
@@ -31,6 +33,9 @@ export interface StreamManagementOptions {
   /** Invoked whenever SM state or counters change (useful for reactive UIs). */
   onStateChange?: () => void
 }
+
+/** @deprecated Use `StreamManagementPluginOptions`. */
+export type StreamManagementOptions = StreamManagementPluginOptions
 
 interface QueuedStanza {
   h: number
@@ -77,8 +82,8 @@ export class StreamManagementPlugin extends BaseXMPPPlugin {
   private readonly onStateChange?: () => void
 
   constructor(
-    private connection: XMPPConnection,
-    options: StreamManagementOptions = {}
+    private connection: XMPPPluginAPI,
+    options: StreamManagementPluginOptions = {}
   ) {
     super()
     this.wantResume = options.resume ?? true
@@ -326,7 +331,8 @@ export class StreamManagementPlugin extends BaseXMPPPlugin {
   }
 }
 
-export const withStreamManagement = (connection: XMPPConnection, options?: StreamManagementOptions) => {
+/** @deprecated Instantiate `new StreamManagementPlugin(connection, options)` or use `client.register(...)` so you can call `dispose()`. */
+export const withStreamManagement = <T extends XMPPPluginAPI>(connection: T, options?: StreamManagementPluginOptions): T => {
   new StreamManagementPlugin(connection, options)
   return connection
 }

@@ -143,7 +143,7 @@ export function buildVCardElement(vcard: VCard): XmlElement {
   return h("vCard", { xmlns: Namespaces.VCARD_TEMP }, children.length > 0 ? children : undefined)
 }
 
-export class VCardTempPlugin extends BaseXMPPPlugin {
+export class VCardPlugin extends BaseXMPPPlugin {
   constructor(
     private xmpp: XMPPPluginAPI,
     options: VCardPluginOptions = {}
@@ -172,3 +172,6 @@ export class VCardTempPlugin extends BaseXMPPPlugin {
     await this.xmpp.sendIq("set", {}, buildVCardElement(vcard))
   }
 }
+
+/** @deprecated Use `VCardPlugin`. */
+export { VCardPlugin as VCardTempPlugin }

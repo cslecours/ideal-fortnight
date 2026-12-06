@@ -235,4 +235,21 @@ describe("XMPPClient", () => {
 
     await client.dispose()
   })
+
+  it("registers BaseXMPPPlugin instances directly via client.register() and disposes them cleanly", async () => {
+    const ws = new FakeWebsocket()
+    const conn = new XMPPConnection(ws as unknown as Websocket)
+    const client = new XMPPClient({ connection: conn })
+
+    const disposed = vi.fn()
+    const registered = client.register("custom", { value: 7, dispose: disposed }, ["urn:example:registered"])
+    await client.disco.ready
+
+    expect(registered.value).toBe(7)
+    expect(client.hasPlugin("custom")).toBe(true)
+    expect(client.disco.getOwnCapabilities().features).toContain("urn:example:registered")
+
+    await client.dispose()
+    expect(disposed).toHaveBeenCalledTimes(1)
+  })
 })

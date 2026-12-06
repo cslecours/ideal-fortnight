@@ -1,0 +1,122 @@
+name: E2E Integration Tests
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types:
+      - completed
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.event.workflow_run.head_branch || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: Live E2E (ejabberd)
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Configure local XMPP hostnames
+        run: |
+          cat <<'EOF' | sudo tee -a /etc/hosts >/dev/null
+          127.0.0.1 ideal-fortnight.example
+          127.0.0.1 conference.ideal-fortnight.example
+          127.0.0.1 proxy.ideal-fortnight.example
+          127.0.0.1 pubsub.ideal-fortnight.example
+          127.0.0.1 upload.ideal-fortnight.example
+          EOF
+
+      - name: Generate self-signed TLS certificates for ejabberd
+        run: |
+          set -euo pipefail
+          CERT_DIR="$PWD/ejabberd-local/.certs"
+          mkdir -p "$CERT_DIR"
+          cd "$CERT_DIR"
+
+          openssl req -x509 -newkey rsa:2048 -nodes \
+            -keyout ca-key.pem -out ca.pem -days 1 \
+            -subj "/CN=Ideal Fortnight CI CA" \
+            -addext "basicConstraints=critical,CA:TRUE" \
+            -addext "keyUsage=critical,keyCertSign,cRLSign"
+
+          for domain in \
+            ideal-fortnight.example \
+            conference.ideal-fortnight.example \
+            proxy.ideal-fortnight.example \
+            pubsub.ideal-fortnight.example \
+            upload.ideal-fortnight.example
+          do
+            openssl req -newkey rsa:2048 -nodes \
+              -keyout "${domain}-key.pem" -out "${domain}.csr" \
+              -subj "/CN=${domain}"
+            printf "subjectAltName=DNS:%s\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n" "$domain" > "${domain}.ext"
+            openssl x509 -req -in "${domain}.csr" \
+              -CA ca.pem -CAkey ca-key.pem -CAcreateserial \
+              -out "${domain}.pem" -days 1 -extfile "${domain}.ext"
+            rm -f "${domain}.csr" "${domain}.ext"
+          done
+
+          chmod -R a+rX "$CERT_DIR"
+          chmod a+r "$GITHUB_WORKSPACE/ejabberd-local/ejabberd.yml"
+
+      - name: Start ejabberd container
+        run: |
+          set -euo pipefail
+          docker run -d --name ejabberd \
+            -v "$PWD/ejabberd-local/ejabberd.yml:/opt/ejabberd/conf/ejabberd.yml:ro" \
+            -v "$PWD/ejabberd-local/.certs:/opt/ejabberd/ideal-fortnight.example:ro" \
+            -p 5222:5222 \
+            -p 5223:5223 \
+            -p 5280:5280 \
+            -p 5443:5443 \
+            ghcr.io/processone/ejabberd live
+
+          for i in $(seq 1 60); do
+            if docker exec ejabberd ejabberdctl status >/dev/null 2>&1; then
+              echo "ejabberd is ready (${i}s)"
+              exit 0
+            fi
+            sleep 1
+          done
+
+          docker logs ejabberd || true
+          echo "Timed out waiting for ejabberd to start" >&2
+          exit 1
+
+      - name: Register test users
+        run: sh ./ejabberd-local/register-test-users.sh docker
+
+      - name: Run live E2E integration tests
+        env:
+          NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/ejabberd-local/.certs/ca.pem
+        run: npm run test:e2e
+
+      - name: Dump ejabberd logs on failure
+        if: failure()
+        run: docker logs --tail 200 ejabberd || true
+
+      - name: Stop ejabberd container
+        if: always()
+        run: docker rm -f ejabberd || true

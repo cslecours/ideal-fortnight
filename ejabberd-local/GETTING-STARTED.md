@@ -38,7 +38,12 @@ Add the following into your `/etc/hosts` file
   npm run start-local-env -- container
   npm run start-local-env -- docker
   ```
-- Create your admin user while the server is running:
+- Create your admin and E2E test users while the server is running:
+  ```bash
+  # Registers admin, alice, and bob on ideal-fortnight.example
+  sh ./ejabberd-local/register-test-users.sh
+  ```
+  Or register individual users manually:
   ```bash
   # Apple container
   container exec -it ejabberd ejabberdctl register admin ideal-fortnight.example passw0rd
@@ -47,4 +52,19 @@ Add the following into your `/etc/hosts` file
   docker exec -it ejabberd ejabberdctl register admin ideal-fortnight.example passw0rd
   ```
 > The name is important as the config file `ejabberd.yml` has references to `ideal-fortnight.example` domain and the `admin` user.
+
+## Running Live E2E Integration Tests
+
+With `ejabberd` running and the test users registered, run the opt-in E2E suite (pointing Node to the `mkcert` root CA so TLS verification succeeds):
+
+```bash
+# macOS / Linux
+NODE_EXTRA_CA_CERTS="$(mkcert -CAROOT)/rootCA.pem" npm run test:e2e
+
+# Windows PowerShell
+$env:NODE_EXTRA_CA_CERTS = "$(mkcert -CAROOT)\rootCA.pem"; npm run test:e2e
+```
+
+Override defaults with `XMPP_E2E_URL`, `XMPP_E2E_DOMAIN`, `XMPP_E2E_MUC_DOMAIN`, `XMPP_E2E_ALICE_USER`, `XMPP_E2E_ALICE_PASS`, `XMPP_E2E_BOB_USER`, and `XMPP_E2E_BOB_PASS` if targeting another server.
+
 

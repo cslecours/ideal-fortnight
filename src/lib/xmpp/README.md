@@ -89,7 +89,7 @@ muc.onMessage((msg) => {
 })
 
 await muc.joinRoom("lobby@conference.example.com", "alice")
-muc.sendGroupchatMessage("lobby@conference.example.com", "Hello room!")
+muc.sendMessage("lobby@conference.example.com", "Hello room!")
 
 await bookmarks.setBookmark({
   jid: "lobby@conference.example.com",

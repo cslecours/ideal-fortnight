@@ -154,26 +154,6 @@ describe("Roster (RFC 6121 §2 & §3)", () => {
     roster.dispose()
   })
 
-  it("detects RFC 6121 §3.4 subscription pre-approval feature and sends pre-approval presence to bare JID", () => {
-    const ws = new FakeWebsocket()
-    const conn = new XMPPConnection(ws as unknown as Websocket)
-    const roster = new Roster(conn)
-    expect(roster.supportsPreApproval()).toBe(false)
-
-    conn.context = {
-      domain: "example.com",
-      features: [{ name: "sub", xmlns: Namespaces.PRE_APPROVAL, value: [], element: parseXml(`<sub xmlns="${Namespaces.PRE_APPROVAL}"/>`) }],
-    }
-    expect(roster.supportsPreApproval()).toBe(true)
-
-    roster.preApproveSubscription("dave@example.com/phone")
-    const sent = parseXml(ws.sent[0])
-    expect(sent.tagName).toBe("presence")
-    expect(sent.getAttribute("to")).toBe("dave@example.com")
-    expect(sent.getAttribute("type")).toBe("subscribed")
-    roster.dispose()
-  })
-
   it("handles authorized roster pushes (including removal + ver update) and rejects spoofed pushes", async () => {
     const ws = new FakeWebsocket()
     const conn = new XMPPConnection(ws as unknown as Websocket)

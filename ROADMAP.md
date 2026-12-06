@@ -50,16 +50,15 @@ The library builds cleanly as an ES module (`dist/index.js` + `dist/index.d.ts`)
 
 ## Phase 5 — Integration Testing, Polish, & Release
 
-### 5.1 Live Integration Test Suite (against `ejabberd-local/`)
-Unit tests verify protocol state machines thoroughly, while real-server E2E tests catch interop quirks (whitespace, attribute omission, namespace handling, ejabberd module configs):
-- Add an opt-in integration test script (e.g., `npm run test:e2e`) running against the `ejabberd-local` container with two test accounts (`alice@ideal-fortnight.example` & `bob@ideal-fortnight.example`):
-  - `SCRAM-SHA-256` auth + resource bind + RFC 7395 `<close/>`.
-  - Stream Management `<enable/>` → drop WebSocket → `<resume/>` → verify unacked message replay.
-  - Carbons across two Alice resources.
-  - Roster add/update/groups + Roster Versioning (`ver` returning empty IQ result).
-  - MAM query with `with` filter and RSM pagination.
-  - MUC join, groupchat message, subject change, occupant list, room config, and PEP Bookmarks sync.
-  - HTTP File Upload slot request + PUT + GET.
+### 5.1 Live Integration Test Suite (Implemented)
+An opt-in live E2E suite (`npm run test:e2e`, configured via `vitest.e2e.config.ts` and `src/e2e/xmpp.e2e.ts`) tests real-server interoperability against `ejabberd-local/` (see `ejabberd-local/GETTING-STARTED.md` and `ejabberd-local/register-test-users.sh`):
+- `SCRAM-SHA-256` auth + resource bind + Ping RTT + Software Version + RFC 7395 `<close/>`.
+- Stream Management `<enable/>` → abrupt WebSocket drop (`abort()`) → `<resume/>` → verify unacked message delivery to Bob.
+- Sent and received Message Carbons across two Alice resources.
+- Roster add/groups/push/remove + Roster Versioning (`ver` returning empty IQ result).
+- MAM query with `with` filter and RSM pagination.
+- MUC join, instant room, config form, subject change, occupant tracking, groupchat messaging, PEP Bookmarks sync, and room destroy.
+- HTTP File Upload service discovery, slot request, PUT upload, and GET verification.
 
 ### 5.2 Remaining Future Enhancements
 - **Signal Double Ratchet Wire Interop Engine:** Optional `OmemoCryptoEngine` adapter wrapping a third-party Signal/Double Ratchet library for interop with Conversations/Gajim/Dino.

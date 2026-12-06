@@ -41,6 +41,7 @@
     "start": "vite",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "vitest run --config vitest.e2e.config.ts",
     "lint": "biome check src",
     "deps:update": "npx -y npm-check-updates -u && npm install && npx biome migrate --write && npm run lint && npm run typecheck && npm test && npm run build",
     "start-local-env": "sh ./ejabberd-local/run-dev-env.sh"

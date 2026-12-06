@@ -1,4 +1,5 @@
 import { createElement as h } from "../../xml/createElement"
+import { findChildElement, getChildText } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
 import { Namespaces } from "../namespaces"
 
@@ -42,20 +43,21 @@ export function parseRsmSet(element: Element): RsmSet | undefined {
   const setElement =
     element.tagName === "set" && element.getAttribute("xmlns") === Namespaces.RSM
       ? element
-      : Array.from(element.getElementsByTagName("set")).find((el) => el.getAttribute("xmlns") === Namespaces.RSM)
+      : (findChildElement(element, "set", Namespaces.RSM) ??
+        Array.from(element.getElementsByTagName("set")).find((el) => el.getAttribute("xmlns") === Namespaces.RSM))
 
   if (!setElement) {
     return undefined
   }
 
-  const countText = setElement.getElementsByTagName("count").item(0)?.textContent
-  const parsedCount = countText != null ? Number.parseInt(countText, 10) : Number.NaN
+  const countText = getChildText(setElement, "count")
+  const parsedCount = countText !== undefined ? Number.parseInt(countText, 10) : Number.NaN
 
-  const firstEl = setElement.getElementsByTagName("first").item(0)
+  const firstEl = findChildElement(setElement, "first")
   const firstIndexAttr = firstEl?.getAttribute("index")
   const parsedFirstIndex = firstIndexAttr != null ? Number.parseInt(firstIndexAttr, 10) : Number.NaN
 
-  const lastEl = setElement.getElementsByTagName("last").item(0)
+  const lastEl = findChildElement(setElement, "last")
 
   return {
     count: Number.isNaN(parsedCount) ? undefined : parsedCount,

@@ -105,6 +105,7 @@ export class XMPPClient {
   public readonly disco: DiscoPlugin
 
   private plugins = new Map<string, XMPPPlugin>()
+  private pluginInstances = new Map<string, unknown>()
   private pluginOrder: string[] = []
   private pluginFeatureCleanups = new Map<string, Array<() => void>>()
   private messageListeners = new Set<(message: ClientMessage) => void>()
@@ -186,11 +187,15 @@ export class XMPPClient {
         plugin.dispose?.()
       },
     })
+    this.pluginInstances.set(name, plugin)
     return plugin
   }
 
-  /** Retrieve a registered plugin by name. */
-  getPlugin<T extends XMPPPlugin = XMPPPlugin>(name: string): T | undefined {
+  /** Retrieve a registered plugin (or instance registered via `register()`) by name. */
+  getPlugin<T = XMPPPlugin>(name: string): T | undefined {
+    if (this.pluginInstances.has(name)) {
+      return this.pluginInstances.get(name) as T
+    }
     return this.plugins.get(name) as T | undefined
   }
 
@@ -210,10 +215,13 @@ export class XMPPClient {
     }
 
     this.plugins.delete(name)
+    this.pluginInstances.delete(name)
     const idx = this.pluginOrder.indexOf(name)
     if (idx !== -1) {
       this.pluginOrder.splice(idx, 1)
     }
+
+    plugin.dispose?.()
 
     const featureCleanups = this.pluginFeatureCleanups.get(name)
     if (featureCleanups) {
@@ -223,7 +231,6 @@ export class XMPPClient {
       this.pluginFeatureCleanups.delete(name)
     }
 
-    plugin.dispose?.()
     return true
   }
 
@@ -233,6 +240,11 @@ export class XMPPClient {
 
   disconnect(): Promise<void> {
     return this.connection.disconnect()
+  }
+
+  /** Abandon the underlying transport immediately without disabling automatic reconnection. */
+  abort(): void {
+    this.connection.abort()
   }
 
   sendMessage(attrs: { to: string; type: string; id?: string }, children?: XmlNode): void {
@@ -259,7 +271,7 @@ export class XMPPClient {
     return id
   }
 
-  sendPresence(attrs?: { to?: string; type?: string }, children?: XmlNode): void {
+  sendPresence(attrs?: { to?: string; type?: string; from?: string }, children?: XmlNode): void {
     this.connection.sendPresence(attrs, children)
   }
 
@@ -307,6 +319,7 @@ export class XMPPClient {
       }
     }
     this.plugins.clear()
+    this.pluginInstances.clear()
     this.pluginOrder = []
     for (const featureCleanups of this.pluginFeatureCleanups.values()) {
       for (const release of featureCleanups) {
@@ -349,8 +362,12 @@ export class XMPPClient {
   }
 
   private classifyMessage(el: Element): ClientMessage | undefined {
-    // Skip MAM archive result wrappers and PubSub event notifications; those are handled by their plugins.
-    if (findChildElement(el, "result", Namespaces.MAM) || findChildElement(el, "event", Namespaces.PUBSUB_EVENT)) {
+    // Skip MAM archive result wrappers, PubSub event notifications, and MucSub event wrappers; those are handled by their plugins.
+    if (
+      findChildElement(el, "result", Namespaces.MAM) ||
+      findChildElement(el, "event", Namespaces.PUBSUB_EVENT) ||
+      findChildElement(el, "event", Namespaces.MUCSUB)
+    ) {
       return undefined
     }
 

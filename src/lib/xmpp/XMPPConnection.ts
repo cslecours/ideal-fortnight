@@ -1,11 +1,11 @@
 import { BehaviorSubject, firstValueFrom, identity, merge, type Observable, Subject, Subscription } from "rxjs"
-import { filter, first, map, tap, timeout } from "rxjs/operators"
+import { filter, first, map, skip, tap, timeout } from "rxjs/operators"
 import { Websocket } from "../websocket/websocket"
 import { ConnectionStatus } from "../websocket/websocket.models"
 import { createElement } from "../xml/createElement"
-import { isElement } from "../xml/parseXml"
+import { findChildElement, getChildText, isElement } from "../xml/parseXml"
 import { render } from "../xml/render"
-import type { XmlElement, XmlNode } from "../xml/xmlElement"
+import type { XmlAttributes, XmlElement, XmlNode } from "../xml/xmlElement"
 import { doAuth } from "./auth/auth"
 import type { AuthData } from "./auth/auth.models"
 import { doSasl2Auth, parseSasl2Feature, type Sasl2Options, type Sasl2Result } from "./auth/sasl2"
@@ -14,7 +14,7 @@ import { Namespaces } from "./namespaces"
 import { type IqStanzaAttrs, iqErrorStanza, iqResultStanza, iqStanza, presenceStanza } from "./stanza"
 import { type DiscoverAltConnectionsOptions, discoverWebSocketUrl } from "./stream/altConnections"
 import { extractChannelBindingTypes, featureDetection, hasFeature, isStreamFeatures } from "./stream/featureDetection"
-import type { IqHandler, IqHandlerCriteria, XMPPPluginAPI } from "./XMPP.api"
+import type { IqHandler, IqHandlerCriteria, StanzaFilter, XMPPPluginAPI } from "./XMPP.api"
 import { xmlStream } from "./xmlStream"
 import { BindError, detectErrors, parseStreamError, StanzaError, type StreamError } from "./xmpp.errors"
 
@@ -251,17 +251,21 @@ export class XMPPConnection implements XMPPPluginAPI {
         throw err
       })
     )
+    const close$ = this.websocket.connectionStatus$.pipe(
+      skip(1),
+      filter((status) => status === ConnectionStatus.Closed || status === ConnectionStatus.Failed),
+      map((status) => {
+        throw new Error(`XMPP transport ${status} while awaiting response`)
+      })
+    )
 
-    const resultPromise = firstValueFrom(merge(response$, error$).pipe(msTimeout ? timeout(msTimeout) : identity))
+    const resultPromise = firstValueFrom(merge(response$, error$, close$).pipe(msTimeout ? timeout(msTimeout) : identity))
 
     this.internalSend(stanza)
     return await resultPromise
   }
 
-  public on(
-    criteria: { tagName: string; xmlns?: string } | { tagName: string; xmlns?: string }[],
-    callback: (e: Element) => void | XmlElement
-  ): () => void {
+  public on(criteria: StanzaFilter | StanzaFilter[], callback: (e: Element) => void | XmlElement): () => void {
     const criteriaArray = Array.isArray(criteria) ? criteria : [criteria]
 
     const subscription = this.element$
@@ -295,10 +299,7 @@ export class XMPPConnection implements XMPPPluginAPI {
     })
   }
 
-  public onOutgoingMessage(
-    criteria: { tagName: string; xmlns?: string } | { tagName: string; xmlns?: string }[],
-    callback: (e: XmlElement) => void
-  ): () => void {
+  public onOutgoingMessage(criteria: StanzaFilter | StanzaFilter[], callback: (e: XmlElement) => void): () => void {
     const criteriaArray = Array.isArray(criteria) ? criteria : [criteria]
 
     const subscription = this.outgoingMessage$
@@ -330,7 +331,12 @@ export class XMPPConnection implements XMPPPluginAPI {
     return () => subscription.unsubscribe()
   }
 
-  public async sendIq(type: "set" | "get", attrs: Omit<IqStanzaAttrs, "id">, stanza: XmlElement, msTimeout = DEFAULT_IQ_TIMEOUT_MS) {
+  public async sendIq(
+    type: "set" | "get",
+    attrs: Omit<IqStanzaAttrs, "id"> & XmlAttributes,
+    stanza: XmlElement,
+    msTimeout = DEFAULT_IQ_TIMEOUT_MS
+  ) {
     const uniqueId = `${stanza.tagName}_${crypto.randomUUID()}`
     const response = await this.sendAsync(
       iqStanza(type, { from: this.jid, ...attrs, id: uniqueId }, stanza),
@@ -362,7 +368,8 @@ export class XMPPConnection implements XMPPPluginAPI {
       throw error
     }
 
-    const jid = element.getElementsByTagName("jid").item(0)?.textContent ?? undefined
+    const bindEl = findChildElement(element, "bind", Namespaces.BIND)
+    const jid = bindEl ? getChildText(bindEl, "jid") : undefined
 
     return jid
   }

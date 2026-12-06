@@ -1,5 +1,5 @@
 export { b64ToBytes, b64ToUtf8, bytesToB64, fromB64, toB64, utf8ToB64 } from "./crypto/b64"
-export { sha1 } from "./crypto/crypto.ponyfill"
+export { sha1, sha1Hex } from "./crypto/crypto.ponyfill"
 export { Websocket, type WebsocketOptions } from "./websocket/websocket"
 export { ConnectionStatus } from "./websocket/websocket.models"
 export { createElement } from "./xml/createElement"
@@ -126,10 +126,17 @@ export {
   type MucOccupant,
   type MucOccupantEvent,
   MucPlugin,
+  type MucPluginOptions,
   type MucRole,
   type MucRoomState,
 } from "./xmpp/muc/MucPlugin"
-export { type MucSubEvent, type MucSubMessagePayload, MucSubPlugin, parseMucSubEvents } from "./xmpp/muc/MucSubPlugin"
+export {
+  type MucSubEvent,
+  type MucSubMessagePayload,
+  MucSubPlugin,
+  type MucSubPluginOptions,
+  parseMucSubEvents,
+} from "./xmpp/muc/MucSubPlugin"
 export {
   getRoomsSubscriptions,
   type MucSubSubscriptionType,
@@ -195,7 +202,6 @@ export {
   buildAvatarDataElement,
   buildAvatarMetadataElement,
   parseAvatarMetadata,
-  sha1Hex,
 } from "./xmpp/plugins/AvatarPlugin"
 export {
   BlockingPlugin,

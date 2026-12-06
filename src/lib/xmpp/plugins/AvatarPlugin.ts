@@ -1,5 +1,5 @@
 import { b64ToBytes, bytesToB64 } from "../../crypto/b64"
-import { digest } from "../../crypto/crypto.ponyfill"
+import { sha1Hex, toArrayBufferBytes } from "../../crypto/crypto.ponyfill"
 import { createElement as h } from "../../xml/createElement"
 import { isElement } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
@@ -46,16 +46,7 @@ export interface AvatarPluginOptions {
   onAvatarMetadata?: (event: AvatarMetadataEvent) => void
 }
 
-export async function sha1Hex(bytes: Uint8Array): Promise<string> {
-  const copy = new Uint8Array(new ArrayBuffer(bytes.byteLength))
-  copy.set(bytes)
-  const hashBytes = await digest("SHA-1", copy)
-  let hex = ""
-  for (const byte of hashBytes) {
-    hex += byte.toString(16).padStart(2, "0")
-  }
-  return hex
-}
+export { sha1Hex }
 
 export function buildAvatarDataElement(base64: string): XmlElement {
   return h("data", { xmlns: Namespaces.AVATAR_DATA }, base64)
@@ -243,9 +234,7 @@ export class AvatarPlugin extends BaseXMPPPlugin {
     }
     await this.pubsub.publish(Namespaces.AVATAR_METADATA, id, buildAvatarMetadataElement([info]))
 
-    const copy = new Uint8Array(new ArrayBuffer(bytes.byteLength))
-    copy.set(bytes)
-    this.dataCache.set(id, { id, bytes: copy, base64, type: mimeType })
+    this.dataCache.set(id, { id, bytes: toArrayBufferBytes(bytes), base64, type: mimeType })
 
     const ownBare = this.pubsub.getOwnBareJid()
     if (ownBare) {

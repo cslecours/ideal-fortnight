@@ -191,7 +191,7 @@ export class MessageArchiveManagementPlugin extends BaseXMPPPlugin {
           if (e.getAttribute("type") === "error") {
             detectErrors(e)
           }
-          const finElement = e.getElementsByTagName("fin").item(0)
+          const finElement = findChildElement(e, "fin", Namespaces.MAM)
           const set = finElement ? parseRsmSet(finElement) : undefined
           if (!finElement || !set) {
             throw new Error("expected a fin and set element in the last archive message")

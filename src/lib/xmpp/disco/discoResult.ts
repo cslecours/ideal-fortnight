@@ -1,4 +1,6 @@
+import { findChildElement, getChildElements } from "../../xml/parseXml"
 import { parseDataForms } from "../extensions/dataForms"
+import { Namespaces } from "../namespaces"
 import { buildCapabilities, type CapabilityForm } from "./caps/capabilities"
 
 function parseDiscoForms(element: Element): CapabilityForm[] {
@@ -18,7 +20,8 @@ function parseDiscoForms(element: Element): CapabilityForm[] {
 }
 
 export const fromDiscoResult = (element: Element) => {
-  const identities = Array.from(element.getElementsByTagName("identity")).map((identity) => {
+  const queryEl = element.tagName === "iq" ? (findChildElement(element, "query", Namespaces.DISCO_INFO) ?? element) : element
+  const identities = getChildElements(queryEl, "identity").map((identity) => {
     return {
       name: identity.getAttribute("name") ?? "",
       type: identity.getAttribute("type") ?? "",
@@ -27,8 +30,8 @@ export const fromDiscoResult = (element: Element) => {
     }
   })
 
-  const features = Array.from(element.getElementsByTagName("feature")).map((x) => x.getAttribute("var") ?? "")
-  const forms = parseDiscoForms(element)
+  const features = getChildElements(queryEl, "feature").map((x) => x.getAttribute("var") ?? "")
+  const forms = parseDiscoForms(queryEl)
 
   return buildCapabilities(
     identities,

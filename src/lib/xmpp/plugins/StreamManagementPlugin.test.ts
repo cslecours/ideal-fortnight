@@ -127,6 +127,12 @@ function createMockConnection(features: { name: string; xmlns: string | null; va
       statusHandlers.push(callback)
       return () => {}
     },
+    registerStreamResumeHook(_hook: () => Promise<boolean>) {
+      return () => {}
+    },
+    sendRaw(stanza: XmlElement) {
+      sent.push(stanza)
+    },
     sendAsync<T>(stanza: XmlElement, mapper: (e: Element) => T | null) {
       sent.push(stanza)
       return new Promise<T>((resolve, reject) => {
@@ -422,5 +428,55 @@ describe("StreamManagement", () => {
     expect(sm.context.resume).toBe(false)
 
     sm.dispose()
+  })
+
+  it("reconciles SASL 2 inline smResumed on Connected, replays unacked stanzas, and makes dispose() idempotent", async () => {
+    const ws = new FakeWebsocket()
+    const conn = new XMPPConnection(ws as unknown as Websocket)
+    const onResumed = vi.fn()
+    const onStateChange = vi.fn()
+    const sm = new StreamManagementPlugin(conn, { requestAckThreshold: 10 })
+    sm.onResumed(onResumed)
+    sm.onStateChange(onStateChange)
+
+    await connectAndEnableSm(ws, conn, "sasl2-sm-1")
+    conn.sendMessage({ to: "bob@example.com", type: "chat", id: "m1" }, createElement("body", {}, "First"))
+    conn.sendMessage({ to: "bob@example.com", type: "chat", id: "m2" }, createElement("body", {}, "Second"))
+    expect(sm.unackedStanzas).toHaveLength(2)
+
+    ws.dropConnection()
+    await flush()
+
+    // Reconnect using SASL 2 with inline <resumed/>
+    const reconnectPromise = conn.connect({
+      url: "wss://example.com/ws",
+      auth: { domain: "example.com", authcid: "alice", pass: "secret" },
+      sasl2: { resumeSm: { h: sm.incomingCount, previd: "sasl2-sm-1" } },
+    })
+    await flush()
+    ws.receive(
+      '<stream:features xmlns:stream="http://etherx.jabber.org/streams"><authentication xmlns="urn:xmpp:sasl:2"><mechanism>PLAIN</mechanism><inline><sm xmlns="urn:xmpp:sm:3"/></inline></authentication></stream:features>'
+    )
+    await flush()
+    const sentBeforeSuccess = ws.sent.length
+    ws.receive(
+      '<success xmlns="urn:xmpp:sasl:2"><authorization-identifier>alice@example.com/web</authorization-identifier><resumed xmlns="urn:xmpp:sm:3" h="1" previd="sasl2-sm-1"/></success>'
+    )
+    await reconnectPromise
+    await flush()
+
+    // Must NOT send <enable/>; must replay only m2 (h=1 acknowledged m1)
+    const postSuccessSent = ws.sent.slice(sentBeforeSuccess)
+    expect(postSuccessSent.some((xml) => xml.includes("<enable"))).toBe(false)
+    expect(postSuccessSent.some((xml) => xml.includes('id="m2"'))).toBe(true)
+    expect(postSuccessSent.some((xml) => xml.includes('id="m1"'))).toBe(false)
+    expect(sm.context.enabled).toBe(true)
+    expect(onResumed).toHaveBeenCalledWith({ previd: "sasl2-sm-1", h: 1, replayedCount: 1 })
+
+    // BaseXMPPPlugin.dispose() must be idempotent: second call must not fire onStateChange again
+    const changesBeforeDispose = onStateChange.mock.calls.length
+    sm.dispose()
+    sm.dispose()
+    expect(onStateChange.mock.calls.length).toBe(changesBeforeDispose + 1)
   })
 })

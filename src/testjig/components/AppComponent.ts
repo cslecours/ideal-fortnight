@@ -801,20 +801,25 @@ export class AppComponent extends LitElement {
       this.bannerMessage = ""
       const { local, bare, domain, resource } = parseJid(this.authData.user)
       const resourcePrefix = this.authData.resource || resource || "testjig"
-      const password = this.authData.password.trim()
-      const anonymous = !local && !password
+      const password = this.authData.password
+      const anonymous = password.length === 0
       try {
         await this.client.connect({
           url: this.authData.url || undefined,
           reconnect: { initialDelayMs: 1_000, maxDelayMs: 30_000 },
-          auth: {
-            authcid: local ?? "",
-            authzid: bare,
-            domain,
-            resource: `${resourcePrefix}-${crypto.randomUUID().slice(0, 6)}`,
-            pass: password,
-            ...(anonymous ? { anonymous: true } : {}),
-          },
+          auth: anonymous
+            ? {
+                domain,
+                resource: `${resourcePrefix}-${crypto.randomUUID().slice(0, 6)}`,
+                anonymous: true,
+              }
+            : {
+                authcid: local ?? "",
+                authzid: bare,
+                domain,
+                resource: `${resourcePrefix}-${crypto.randomUUID().slice(0, 6)}`,
+                pass: password,
+              },
         })
       } catch (err) {
         this.showError(err instanceof Error ? err.message : String(err))

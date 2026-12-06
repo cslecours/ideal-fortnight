@@ -139,8 +139,9 @@ describe("XMPPClient", () => {
         '<body>Hello room</body><stanza-id xmlns="urn:xmpp:sid:0" id="muc-sid-1" by="room@conference.example.com"/></message>'
     )
 
-    // 5. PubSub & MAM wrappers should be skipped
+    // 5. PubSub, MAM, and direct MucSub wrappers should be skipped
     ws.receive('<message xmlns="jabber:client" from="bob@example.com"><event xmlns="http://jabber.org/protocol/pubsub#event"/></message>')
+    ws.receive('<message xmlns="jabber:client" from="room@conference.example.com"><event xmlns="urn:xmpp:mucsub:0"/></message>')
     ws.receive(
       '<message xmlns="jabber:client" from="alice@example.com"><result xmlns="urn:xmpp:mam:2" id="mam-1"><forwarded xmlns="urn:xmpp:forward:0"><message xmlns="jabber:client"><body>Archived</body></message></forwarded></result></message>'
     )
@@ -247,7 +248,12 @@ describe("XMPPClient", () => {
 
     expect(registered.value).toBe(7)
     expect(client.hasPlugin("custom")).toBe(true)
+    expect(client.getPlugin<{ value: number }>("custom")).toBe(registered)
     expect(client.disco.getOwnCapabilities().features).toContain("urn:example:registered")
+
+    const abortSpy = vi.spyOn(conn, "abort")
+    client.abort()
+    expect(abortSpy).toHaveBeenCalledTimes(1)
 
     await client.dispose()
     expect(disposed).toHaveBeenCalledTimes(1)

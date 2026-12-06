@@ -134,6 +134,7 @@ export function parsePubSubEvents(message: Element): PubSubEvent[] {
 export class PubSubPlugin extends BaseXMPPPlugin {
   private nodeListeners = new Map<string, Set<(event: PubSubEvent) => void>>()
   private anyListeners = new ListenerSet<[event: PubSubEvent]>()
+  private notifyCleanups = new Map<string, Array<() => void>>()
   public readonly disco?: DiscoPlugin
 
   constructor(
@@ -168,16 +169,36 @@ export class PubSubPlugin extends BaseXMPPPlugin {
 
   /**
    * Register a PEP `<node>+notify` feature with DiscoPlugin (XEP-0163 §5).
+   * Automatically released on `dispose()` unless unregistered earlier via `unregisterNotifyFeature()`.
    */
   registerNotifyFeature(node: string): Promise<string> | undefined {
-    return this.disco?.addFeature(`${node}+notify`)
+    if (!this.disco) {
+      return undefined
+    }
+    const release = this.disco.registerFeature(`${node}+notify`)
+    const list = this.notifyCleanups.get(node) ?? []
+    list.push(release)
+    this.notifyCleanups.set(node, list)
+    return this.disco.ready
   }
 
   /**
    * Unregister a PEP `<node>+notify` feature from DiscoPlugin.
    */
   unregisterNotifyFeature(node: string): Promise<string> | undefined {
-    return this.disco?.removeFeature(`${node}+notify`)
+    if (!this.disco) {
+      return undefined
+    }
+    const list = this.notifyCleanups.get(node)
+    const release = list?.pop()
+    if (list && list.length === 0) {
+      this.notifyCleanups.delete(node)
+    }
+    if (release) {
+      release()
+      return this.disco.ready
+    }
+    return this.disco.removeFeature(`${node}+notify`)
   }
 
   /**
@@ -200,7 +221,9 @@ export class PubSubPlugin extends BaseXMPPPlugin {
     const attrs = to ? { to } : {}
     const result = await this.xmpp.sendIq("set", attrs, h("pubsub", { xmlns: Namespaces.PUBSUB }, pubsubChildren))
 
-    const returnedItem = result.getElementsByTagName("item").item(0)
+    const pubsubEl = findChildElement(result, "pubsub", Namespaces.PUBSUB)
+    const publishEl = pubsubEl ? findChildElement(pubsubEl, "publish") : undefined
+    const returnedItem = publishEl ? findChildElement(publishEl, "item") : undefined
     return returnedItem?.getAttribute("id") ?? itemId
   }
 
@@ -268,7 +291,8 @@ export class PubSubPlugin extends BaseXMPPPlugin {
       h("pubsub", { xmlns: Namespaces.PUBSUB }, h("subscribe", { node, jid: subscriberJid }))
     )
 
-    const subscriptionEl = result.getElementsByTagName("subscription").item(0)
+    const pubsubEl = findChildElement(result, "pubsub", Namespaces.PUBSUB)
+    const subscriptionEl = pubsubEl ? findChildElement(pubsubEl, "subscription") : undefined
     return subscriptionEl?.getAttribute("subid") ?? undefined
   }
 
@@ -307,7 +331,8 @@ export class PubSubPlugin extends BaseXMPPPlugin {
     const attrs = to ? { to } : {}
     const result = await this.xmpp.sendIq("set", attrs, h("pubsub", { xmlns: Namespaces.PUBSUB }, children))
 
-    const createEl = result.getElementsByTagName("create").item(0)
+    const pubsubEl = findChildElement(result, "pubsub", Namespaces.PUBSUB)
+    const createEl = pubsubEl ? findChildElement(pubsubEl, "create") : undefined
     return createEl?.getAttribute("node") ?? node
   }
 
@@ -337,6 +362,12 @@ export class PubSubPlugin extends BaseXMPPPlugin {
   }
 
   protected override onDispose(): void {
+    for (const releases of this.notifyCleanups.values()) {
+      for (const release of releases) {
+        release()
+      }
+    }
+    this.notifyCleanups.clear()
     this.nodeListeners.clear()
     this.anyListeners.clear()
   }

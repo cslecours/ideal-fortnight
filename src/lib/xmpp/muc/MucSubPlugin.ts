@@ -91,12 +91,16 @@ export function parseMucSubEvents(element: Element): MucSubEvent[] {
   return events
 }
 
+export interface MucSubPluginOptions {
+  mucDomain?: string
+}
+
 export class MucSubPlugin extends BaseXMPPPlugin {
   private eventListeners = new ListenerSet<[event: MucSubEvent]>()
 
   public constructor(
     private xmpp: XMPPPluginAPI,
-    private context: { mucDomain: string }
+    private options: MucSubPluginOptions = {}
   ) {
     super()
     this.addCleanup(
@@ -108,6 +112,14 @@ export class MucSubPlugin extends BaseXMPPPlugin {
     )
   }
 
+  private resolveMucDomain(override?: string): string {
+    const domain = override ?? this.options.mucDomain ?? (this.xmpp.context.domain ? `conference.${this.xmpp.context.domain}` : undefined)
+    if (!domain) {
+      throw new Error("MUC domain is not configured")
+    }
+    return domain
+  }
+
   async subscribeToMucSub(roomJid: string, nick?: string, nodes?: MucSubSubscriptionType[]) {
     return this.xmpp.sendIq("set", { to: roomJid }, subscribeToRoom(nick, nodes))
   }
@@ -116,12 +128,12 @@ export class MucSubPlugin extends BaseXMPPPlugin {
     return this.xmpp.sendIq("set", { to: roomJid }, unsubscribeFromRoom())
   }
 
-  async getSubscriptions() {
-    return this.xmpp.sendIq("get", { to: this.context.mucDomain }, getRoomsSubscriptions())
+  async getSubscriptions(mucDomain?: string) {
+    return this.xmpp.sendIq("get", { to: this.resolveMucDomain(mucDomain) }, getRoomsSubscriptions())
   }
 
-  async getRooms() {
-    const result = await this.xmpp.sendIq("get", { to: this.context.mucDomain }, getRoomsSubscriptions())
+  async getRooms(mucDomain?: string) {
+    const result = await this.xmpp.sendIq("get", { to: this.resolveMucDomain(mucDomain) }, getRoomsSubscriptions())
     return fromElement(result)
   }
 

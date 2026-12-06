@@ -1,5 +1,6 @@
 import { createElement } from "../../xml/createElement"
 import type { XmlElement } from "../../xml/xmlElement"
+import { parseSasl2Feature } from "../auth/sasl2"
 import { BaseXMPPPlugin } from "../BasePlugin"
 import { Namespaces } from "../namespaces"
 import { hasFeature } from "../stream/featureDetection"
@@ -30,14 +31,12 @@ export class ClientStatePlugin extends BaseXMPPPlugin {
 
   constructor(private connection: XMPPPluginAPI) {
     super()
-    // XEP-0352 §4.1: new streams start in the active state
+    // XEP-0352 §4.1: new streams start active unless SASL 2 Bind 2 enabled CSI inline as inactive
     this.addCleanup(
       this.connection.onConnectionStatusChange((status) => {
-        if (
-          status === XMPPConnectionState.Connected ||
-          status === XMPPConnectionState.Disconnected ||
-          status === XMPPConnectionState.ConnectionFailed
-        ) {
+        if (status === XMPPConnectionState.Connected) {
+          this._state = this.connection.context.sasl2Result?.csiInactive ? "inactive" : "active"
+        } else if (status === XMPPConnectionState.Disconnected || status === XMPPConnectionState.ConnectionFailed) {
           this._state = "active"
         }
       })
@@ -49,10 +48,17 @@ export class ClientStatePlugin extends BaseXMPPPlugin {
   }
 
   /**
-   * Returns true if the server advertised `<csi xmlns="urn:xmpp:csi:0"/>` in stream features.
+   * Returns true if the server advertised `<csi xmlns="urn:xmpp:csi:0"/>` in stream features
+   * or as a XEP-0386 Bind 2 inline feature.
    */
   isSupported(): boolean {
-    return hasFeature(this.connection.context.features, "csi", Namespaces.CSI) !== null
+    if (hasFeature(this.connection.context.features, "csi", Namespaces.CSI) !== null) {
+      return true
+    }
+    if (this.connection.context.sasl2Result?.csiInactive) {
+      return true
+    }
+    return parseSasl2Feature(this.connection.context.features)?.inline.bind2Features.includes(Namespaces.CSI) ?? false
   }
 
   /**

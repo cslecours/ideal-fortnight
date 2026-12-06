@@ -36,6 +36,10 @@ class FakeWebsocket {
   close() {
     this._status$.next(ConnectionStatus.Closed)
   }
+
+  receive(xml: string) {
+    this._message$.next(xml)
+  }
 }
 
 function createFakeDocument(initialState = "visible") {
@@ -126,6 +130,33 @@ describe("ClientStatePlugin (XEP-0352)", () => {
 
     fakeDoc.setVisibility("hidden")
     expect(ws.sent).toHaveLength(2)
+
+    csi.dispose()
+  })
+
+  it("respects SASL 2 inline csiInactive state and Bind 2 inline CSI support", async () => {
+    const ws = new FakeWebsocket()
+    const conn = new XMPPConnection(ws as unknown as Websocket)
+    const csi = new ClientStatePlugin(conn)
+
+    const connectPromise = conn.connect({
+      url: "wss://example.com/ws",
+      auth: { domain: "example.com", authcid: "alice", pass: "secret" },
+      sasl2: { bind2: { initialCsiState: "inactive" } },
+    })
+
+    for (let i = 0; i < 6; i++) await Promise.resolve()
+    ws.receive(
+      '<stream:features xmlns:stream="http://etherx.jabber.org/streams"><authentication xmlns="urn:xmpp:sasl:2"><mechanism>PLAIN</mechanism><inline><bind xmlns="urn:xmpp:bind:0"><inline><feature var="urn:xmpp:csi:0"/></inline></bind></inline></authentication></stream:features>'
+    )
+    for (let i = 0; i < 6; i++) await Promise.resolve()
+    ws.receive(
+      '<success xmlns="urn:xmpp:sasl:2"><authorization-identifier>alice@example.com/web</authorization-identifier><bound xmlns="urn:xmpp:bind:0"/></success>'
+    )
+    await connectPromise
+
+    expect(csi.isSupported()).toBe(true)
+    expect(csi.state).toBe("inactive")
 
     csi.dispose()
   })

@@ -181,6 +181,8 @@ describe("PubSubPlugin (XEP-0060 / XEP-0163)", () => {
     expect(onAny.mock.calls[2][0].redirectUri).toBe("xmpp:pubsub.example.com?;node=new")
 
     pubsub.dispose()
+    await disco.ready
+    expect(disco.getOwnCapabilities().features).not.toContain("urn:xmpp:bookmarks:1+notify")
     disco.dispose()
   })
 })

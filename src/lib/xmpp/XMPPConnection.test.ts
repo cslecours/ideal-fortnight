@@ -4,7 +4,7 @@ import type { Websocket } from "../websocket/websocket"
 import { ConnectionStatus } from "../websocket/websocket.models"
 import { createElement } from "../xml/createElement"
 import { parseXml } from "../xml/parseXml"
-import { Roster } from "./roster/RosterPlugin"
+import { RosterPlugin } from "./roster/RosterPlugin"
 import { computeBackoffDelay, XMPPConnection, XMPPConnectionState } from "./XMPPConnection"
 import { SASLError, StanzaError, StreamError } from "./xmpp.errors"
 
@@ -228,7 +228,7 @@ describe("XMPPConnection", () => {
     expect(customErr.getElementsByTagName("forbidden").length).toBe(1)
 
     // Roster push -> result reply and state update
-    const roster = new Roster(conn)
+    const roster = new RosterPlugin(conn)
     const onPush = vi.fn()
     roster.onRosterPush(onPush)
     ws.receive(
@@ -248,6 +248,18 @@ describe("XMPPConnection", () => {
     await flushMicrotasks()
 
     await expect(conn.sendIq("get", { to: "example.com" }, createElement("ping", { xmlns: "urn:xmpp:ping" }), 20)).rejects.toThrow()
+  })
+
+  it("rejects sendAsync immediately when the transport aborts or closes without msTimeout", async () => {
+    const ws = new FakeWebsocket()
+    const conn = new XMPPConnection(ws as unknown as Websocket)
+    ws.connect("wss://example.com/ws", ["xmpp"])
+    await flushMicrotasks()
+
+    const pending = conn.sendAsync(createElement("ping", { xmlns: "urn:xmpp:ping" }), () => null)
+    conn.abort()
+    await expect(pending).rejects.toThrow("XMPP transport closed while awaiting response")
+    await conn.unsubscribe()
   })
 
   it("computes randomized truncated binary exponential backoff", () => {

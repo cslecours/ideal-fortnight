@@ -107,11 +107,11 @@ export class Websocket {
   }
 
   send(data: string | Blob | BufferSource) {
-    this.logDebug("\u001b[32m", "⬆ Send", data)
     if (this.socket?.readyState !== WebSocket.OPEN) {
       throw new Error("Socket is not open")
     }
-    this.socket?.send(data)
+    this.logDebug("\u001b[32m", "⬆ Send", data)
+    this.socket.send(data)
     this._outgoingMessagesSubject.next(data)
   }
 
@@ -127,6 +127,7 @@ export class Websocket {
   }
 
   onClose(_ev: CloseEvent): void {
+    this.socket = undefined
     this.logDebug("\u001b[33m", "CLOSE")
     this._connectionStatusSubject.next(ConnectionStatus.Closed)
   }

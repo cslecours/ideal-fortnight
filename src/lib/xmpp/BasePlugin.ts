@@ -36,6 +36,7 @@ export class ListenerSet<Args extends unknown[]> {
  */
 export abstract class BaseXMPPPlugin {
   private cleanups: Unsubscribe[] = []
+  private disposed = false
 
   protected addCleanup(cleanup: Unsubscribe): void {
     this.cleanups.push(cleanup)
@@ -51,6 +52,10 @@ export abstract class BaseXMPPPlugin {
   protected onDispose(): void {}
 
   dispose(): void {
+    if (this.disposed) {
+      return
+    }
+    this.disposed = true
     for (const cleanup of this.cleanups) {
       cleanup()
     }

@@ -52,6 +52,15 @@ export const sha1 = async (str: string) => {
   return ab2str(await webCrypto.subtle.digest("SHA-1", toUtf8Bytes(str)))
 }
 
+export async function sha1Hex(bytes: Uint8Array): Promise<string> {
+  const hashBytes = await digest("SHA-1", toArrayBufferBytes(bytes))
+  let hex = ""
+  for (const byte of hashBytes) {
+    hex += byte.toString(16).padStart(2, "0")
+  }
+  return hex
+}
+
 export async function digest(algorithm: HashAlgorithm, data: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
   const webCrypto = await getCrypto()
   const hash = await webCrypto.subtle.digest(algorithm, data)

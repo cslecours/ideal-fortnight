@@ -1,5 +1,5 @@
 import { fromElement } from "../../xml/fromElement"
-import { findChildElement } from "../../xml/parseXml"
+import { findChildElement, getChildElements } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
 import { BaseXMPPPlugin, type Unsubscribe } from "../BasePlugin"
 import { Namespaces } from "../namespaces"
@@ -242,7 +242,8 @@ export class DiscoPlugin extends BaseXMPPPlugin {
 
   async sendDiscoItemQuery(to: string, node?: string): Promise<DiscoItem[]> {
     const result = await this.xmpp.sendIq("get", { to }, discoItemsQueryStanza(node))
-    return Array.from(result.getElementsByTagName("item")).map((t) => fromElement<DiscoItem>(t, false))
+    const queryEl = findChildElement(result, "query", Namespaces.DISCO_ITEMS)
+    return queryEl ? getChildElements(queryEl, "item").map((t) => fromElement<DiscoItem>(t, false)) : []
   }
 
   protected override onDispose(): void {

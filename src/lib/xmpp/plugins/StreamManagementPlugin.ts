@@ -1,7 +1,7 @@
 import { createElement } from "../../xml/createElement"
 import { isElement } from "../../xml/parseXml"
 import type { XmlElement } from "../../xml/xmlElement"
-import { BaseXMPPPlugin } from "../BasePlugin"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
 import { Namespaces } from "../namespaces"
 import type { XMPPPluginAPI } from "../XMPP.api"
 import { XMPPConnectionState } from "../XMPPConnection"
@@ -76,10 +76,10 @@ export class StreamManagementPlugin extends BaseXMPPPlugin {
 
   private readonly wantResume: boolean
   private readonly requestAckThreshold: number
-  private readonly onEnabled?: (context: StreamManagementContext) => void
-  private readonly onAck?: (ackedStanzas: XmlElement[], h: number) => void
-  private readonly onResumed?: (info: { previd: string; h: number; replayedCount: number }) => void
-  private readonly onStateChange?: () => void
+  private enabledListeners = new ListenerSet<[context: StreamManagementContext]>()
+  private ackListeners = new ListenerSet<[ackedStanzas: XmlElement[], h: number]>()
+  private resumedListeners = new ListenerSet<[info: { previd: string; h: number; replayedCount: number }]>()
+  private stateChangeListeners = new ListenerSet<[]>()
 
   constructor(
     private connection: XMPPPluginAPI,
@@ -88,10 +88,10 @@ export class StreamManagementPlugin extends BaseXMPPPlugin {
     super()
     this.wantResume = options.resume ?? true
     this.requestAckThreshold = options.requestAckThreshold ?? 5
-    this.onEnabled = options.onEnabled
-    this.onAck = options.onAck
-    this.onResumed = options.onResumed
-    this.onStateChange = options.onStateChange
+    if (options.onEnabled) this.enabledListeners.add(options.onEnabled)
+    if (options.onAck) this.ackListeners.add(options.onAck)
+    if (options.onResumed) this.resumedListeners.add(options.onResumed)
+    if (options.onStateChange) this.stateChangeListeners.add(options.onStateChange)
 
     this.addCleanup(
       this.connection.onOutgoingMessage(STANZA_FILTERS, (stanza) => {
@@ -101,7 +101,7 @@ export class StreamManagementPlugin extends BaseXMPPPlugin {
         this.counts.outgoing = incrementHandledCount(this.counts.outgoing)
         this.unackedQueue.push({ h: this.counts.outgoing, stanza })
         this.stanzasSinceLastRequest++
-        this.onStateChange?.()
+        this.stateChangeListeners.emit()
 
         if (this.requestAckThreshold > 0 && this.stanzasSinceLastRequest >= this.requestAckThreshold) {
           this.requestAck()
@@ -113,24 +113,24 @@ export class StreamManagementPlugin extends BaseXMPPPlugin {
       this.connection.on(STANZA_FILTERS, () => {
         if (this.smContext.enabled) {
           this.counts.incoming = incrementHandledCount(this.counts.incoming)
-          this.onStateChange?.()
+          this.stateChangeListeners.emit()
         }
       })
     )
 
     // Respond to server <r/> with <a h="incoming"/>
     this.addCleanup(
-      this.connection.on({ tagName: "r", xmlns: SM_NAMESPACE }, () => {
+      this.connection.on({ tagName: "r", xmlns: Namespaces.SM }, () => {
         if (!this.smContext.enabled) {
           return
         }
-        return createElement("a", { xmlns: SM_NAMESPACE, h: this.counts.incoming.toString() })
+        return createElement("a", { xmlns: Namespaces.SM, h: this.counts.incoming.toString() })
       })
     )
 
     // Process server <a h="..."/> to prune acknowledged outbound stanzas
     this.addCleanup(
-      this.connection.on({ tagName: "a", xmlns: SM_NAMESPACE }, (el) => {
+      this.connection.on({ tagName: "a", xmlns: Namespaces.SM }, (el) => {
         if (!this.smContext.enabled) {
           return
         }
@@ -144,9 +144,7 @@ export class StreamManagementPlugin extends BaseXMPPPlugin {
     )
 
     // Register stream resumption hook before resource bind
-    if (typeof this.connection.registerStreamResumeHook === "function") {
-      this.addCleanup(this.connection.registerStreamResumeHook(() => this.tryResume()))
-    }
+    this.addCleanup(this.connection.registerStreamResumeHook(() => this.tryResume()))
 
     this.addCleanup(
       this.connection.onConnectionStatusChange(async (status) => {
@@ -159,13 +157,27 @@ export class StreamManagementPlugin extends BaseXMPPPlugin {
         if (status === XMPPConnectionState.Disconnected || status === XMPPConnectionState.ConnectionFailed) {
           // Unexpected drop: stop counting until re-enabled or resumed, but keep id/counts/queue for resumption
           this.smContext = { ...this.smContext, enabled: false }
-          this.onStateChange?.()
+          this.stateChangeListeners.emit()
           return
         }
 
         if (status === XMPPConnectionState.Connected) {
           if (this.justResumed) {
             this.justResumed = false
+            return
+          }
+
+          const inlineResumed = this.connection.context.sasl2Result?.smResumed
+          if (inlineResumed) {
+            const previd = inlineResumed.previd || this.smContext.id || ""
+            this.smContext = { ...this.smContext, enabled: true, resume: true, id: previd || undefined }
+            this.acknowledgeUpTo(inlineResumed.h)
+            const toReplay = [...this.unackedQueue]
+            for (const item of toReplay) {
+              this.connection.sendRaw(item.stanza)
+            }
+            this.resumedListeners.emit({ previd, h: inlineResumed.h, replayedCount: toReplay.length })
+            this.stateChangeListeners.emit()
             return
           }
 
@@ -177,17 +189,17 @@ export class StreamManagementPlugin extends BaseXMPPPlugin {
             this.unackedQueue = []
             this.stanzasSinceLastRequest = 0
             this.smContext = inlineSm
-            this.onEnabled?.(this.smContext)
-            this.onStateChange?.()
+            this.enabledListeners.emit(this.smContext)
+            this.stateChangeListeners.emit()
             return
           }
 
-          const canEnable = this.connection.context.features?.some((x) => x.xmlns === SM_NAMESPACE && x.name === "sm")
+          const canEnable = this.connection.context.features?.some((x) => x.xmlns === Namespaces.SM && x.name === "sm")
           if (!canEnable) return
 
           try {
             this.smContext = await this.connection.sendAsync(enableStreamManagement(this.wantResume ? "true" : undefined), (e) => {
-              if (e.getAttribute("xmlns") !== SM_NAMESPACE) {
+              if (e.getAttribute("xmlns") !== Namespaces.SM) {
                 return null
               }
               if (e.tagName === "enabled") {
@@ -203,8 +215,8 @@ export class StreamManagementPlugin extends BaseXMPPPlugin {
               }
               return null
             })
-            this.onEnabled?.(this.smContext)
-            this.onStateChange?.()
+            this.enabledListeners.emit(this.smContext)
+            this.stateChangeListeners.emit()
           } catch (error) {
             this.reset()
             console.error("Failed to enable Stream Management:", error)
@@ -230,12 +242,28 @@ export class StreamManagementPlugin extends BaseXMPPPlugin {
     return this.unackedQueue.map((item) => item.stanza)
   }
 
+  onEnabled(callback: (context: StreamManagementContext) => void): () => void {
+    return this.enabledListeners.add(callback)
+  }
+
+  onAck(callback: (ackedStanzas: XmlElement[], h: number) => void): () => void {
+    return this.ackListeners.add(callback)
+  }
+
+  onResumed(callback: (info: { previd: string; h: number; replayedCount: number }) => void): () => void {
+    return this.resumedListeners.add(callback)
+  }
+
+  onStateChange(callback: () => void): () => void {
+    return this.stateChangeListeners.add(callback)
+  }
+
   requestAck(): void {
     if (!this.smContext.enabled) {
       return
     }
     this.stanzasSinceLastRequest = 0
-    this.connection.sendRaw(createElement("r", { xmlns: SM_NAMESPACE }))
+    this.connection.sendRaw(createElement("r", { xmlns: Namespaces.SM }))
   }
 
   reset(): void {
@@ -245,11 +273,15 @@ export class StreamManagementPlugin extends BaseXMPPPlugin {
     this.unackedQueue = []
     this.stanzasSinceLastRequest = 0
     this.justResumed = false
-    this.onStateChange?.()
+    this.stateChangeListeners.emit()
   }
 
   protected override onDispose(): void {
     this.reset()
+    this.enabledListeners.clear()
+    this.ackListeners.clear()
+    this.resumedListeners.clear()
+    this.stateChangeListeners.clear()
   }
 
   private acknowledgeUpTo(serverH: number): XmlElement[] {
@@ -261,8 +293,8 @@ export class StreamManagementPlugin extends BaseXMPPPlugin {
     const acked = this.unackedQueue.splice(0, ackedCount).map((item) => item.stanza)
     this.lastAckedOutgoing = normalizedH
     if (acked.length > 0) {
-      this.onAck?.(acked, normalizedH)
-      this.onStateChange?.()
+      this.ackListeners.emit(acked, normalizedH)
+      this.stateChangeListeners.emit()
     }
     return acked
   }
@@ -271,7 +303,7 @@ export class StreamManagementPlugin extends BaseXMPPPlugin {
     if (!this.smContext.resume || !this.smContext.id) {
       return false
     }
-    const serverSupportsSm = this.connection.context.features?.some((x) => x.xmlns === SM_NAMESPACE && x.name === "sm")
+    const serverSupportsSm = this.connection.context.features?.some((x) => x.xmlns === Namespaces.SM && x.name === "sm")
     if (!serverSupportsSm) {
       this.reset()
       return false
@@ -280,7 +312,7 @@ export class StreamManagementPlugin extends BaseXMPPPlugin {
     const previd = this.smContext.id
     try {
       const result = await this.connection.sendAsync(resumeStream(this.counts.incoming.toString(), previd), (e) => {
-        if (e.getAttribute("xmlns") !== SM_NAMESPACE) {
+        if (e.getAttribute("xmlns") !== Namespaces.SM) {
           return null
         }
         if (e.tagName === "resumed") {
@@ -321,8 +353,8 @@ export class StreamManagementPlugin extends BaseXMPPPlugin {
         this.connection.sendRaw(item.stanza)
       }
 
-      this.onResumed?.({ previd: result.previd, h: result.h, replayedCount: toReplay.length })
-      this.onStateChange?.()
+      this.resumedListeners.emit({ previd: result.previd, h: result.h, replayedCount: toReplay.length })
+      this.stateChangeListeners.emit()
       return true
     } catch {
       this.reset()
@@ -338,9 +370,9 @@ export const withStreamManagement = <T extends XMPPPluginAPI>(connection: T, opt
 }
 
 function enableStreamManagement(resume: "true" | undefined): XmlElement {
-  return createElement("enable", { xmlns: SM_NAMESPACE, resume })
+  return createElement("enable", { xmlns: Namespaces.SM, resume })
 }
 
 export function resumeStream(h: string, previd: string): XmlElement {
-  return createElement("resume", { xmlns: SM_NAMESPACE, h, previd })
+  return createElement("resume", { xmlns: Namespaces.SM, h, previd })
 }

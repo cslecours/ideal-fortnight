@@ -1,6 +1,6 @@
 import { createElement as h } from "../../xml/createElement"
 import { fromElement } from "../../xml/fromElement"
-import { getChildText, isElement } from "../../xml/parseXml"
+import { findChildElement, getChildElements, getChildText, isElement } from "../../xml/parseXml"
 import type { XmlElement, XmlNode } from "../../xml/xmlElement"
 import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
 import type { Capabilities } from "../disco/caps/capabilities"
@@ -102,6 +102,10 @@ function parseMucUserExtension(presence: Element):
   }
 }
 
+export interface MucPluginOptions {
+  mucDomain?: string
+}
+
 export class MucPlugin extends BaseXMPPPlugin {
   private rooms = new Map<string, MucRoomState>()
   private messageListeners = new ListenerSet<[message: MucMessage]>()
@@ -110,7 +114,7 @@ export class MucPlugin extends BaseXMPPPlugin {
 
   public constructor(
     private xmpp: XMPPPluginAPI,
-    private context: { mucDomain?: string } = {}
+    private options: MucPluginOptions = {}
   ) {
     super()
     this.addCleanup(
@@ -138,7 +142,7 @@ export class MucPlugin extends BaseXMPPPlugin {
   }
 
   private resolveMucDomain(override?: string): string {
-    const domain = override ?? this.context.mucDomain ?? (this.xmpp.context.domain ? `conference.${this.xmpp.context.domain}` : undefined)
+    const domain = override ?? this.options.mucDomain ?? (this.xmpp.context.domain ? `conference.${this.xmpp.context.domain}` : undefined)
     if (!domain) {
       throw new Error("MUC domain is not configured")
     }
@@ -366,7 +370,8 @@ export class MucPlugin extends BaseXMPPPlugin {
 
   async getRoomOccupants(roomJid: string): Promise<DiscoItem[]> {
     const result = await this.xmpp.sendIq("get", { to: roomJid }, discoItemsQueryStanza())
-    return Array.from(result.getElementsByTagName("item")).map((t) => fromElement<DiscoItem>(t, false))
+    const queryEl = findChildElement(result, "query", Namespaces.DISCO_ITEMS)
+    return queryEl ? getChildElements(queryEl, "item").map((t) => fromElement<DiscoItem>(t, false)) : []
   }
 
   /**
@@ -374,7 +379,8 @@ export class MucPlugin extends BaseXMPPPlugin {
    */
   async getRooms(mucDomain?: string): Promise<DiscoItem[]> {
     const result = await this.xmpp.sendIq("get", { to: this.resolveMucDomain(mucDomain) }, discoItemsQueryStanza())
-    return Array.from(result.getElementsByTagName("item")).map((t) => fromElement<DiscoItem>(t, false))
+    const queryEl = findChildElement(result, "query", Namespaces.DISCO_ITEMS)
+    return queryEl ? getChildElements(queryEl, "item").map((t) => fromElement<DiscoItem>(t, false)) : []
   }
 
   async getByAffiliation(roomJid: string, affiliation: RoomAffiliation) {

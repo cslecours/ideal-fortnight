@@ -2,7 +2,7 @@ import { createElement as h } from "../../xml/createElement"
 import { Namespaces } from "../namespaces"
 
 export type MucSubSubscriptionType = "presence" | "messages" | "affiliations" | "subscribers" | "config" | "subject" | "system"
-export type RoomAffiliation = "member" | "owner" | "admin"
+export type RoomAffiliation = "owner" | "admin" | "member" | "outcast"
 
 export const getRoomsSubscriptions = () => {
   return h("subscriptions", { xmlns: Namespaces.MUCSUB })

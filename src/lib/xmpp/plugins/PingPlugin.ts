@@ -1,6 +1,6 @@
 import { createElement } from "../../xml/createElement"
 import type { XmlElement } from "../../xml/xmlElement"
-import { BaseXMPPPlugin } from "../BasePlugin"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
 import type { DiscoPlugin } from "../disco/DiscoPlugin"
 import { Namespaces } from "../namespaces"
 import type { XMPPPluginAPI } from "../XMPP.api"
@@ -43,8 +43,8 @@ export class PingPlugin extends BaseXMPPPlugin {
   private readonly timeoutMs: number
   private readonly maxMissedPings: number
   private readonly now: () => number
-  private readonly onPingCallback?: (rttMs: number) => void
-  private readonly onTimeoutCallback?: (missedCount: number, error: unknown) => void
+  private pingListeners = new ListenerSet<[rttMs: number]>()
+  private timeoutListeners = new ListenerSet<[missedCount: number, error: unknown]>()
 
   constructor(
     private connection: XMPPPluginAPI,
@@ -55,8 +55,8 @@ export class PingPlugin extends BaseXMPPPlugin {
     this.timeoutMs = options.timeoutMs ?? DEFAULT_PING_TIMEOUT_MS
     this.maxMissedPings = Math.max(1, options.maxMissedPings ?? DEFAULT_MAX_MISSED_PINGS)
     this.now = options.now ?? (() => Date.now())
-    this.onPingCallback = options.onPing
-    this.onTimeoutCallback = options.onTimeout
+    if (options.onPing) this.pingListeners.add(options.onPing)
+    if (options.onTimeout) this.timeoutListeners.add(options.onTimeout)
 
     this.registerDiscoFeature(options.disco, Namespaces.PING)
 
@@ -120,6 +120,14 @@ export class PingPlugin extends BaseXMPPPlugin {
     return this.timer !== undefined
   }
 
+  onPing(callback: (rttMs: number) => void): () => void {
+    return this.pingListeners.add(callback)
+  }
+
+  onTimeout(callback: (missedCount: number, error: unknown) => void): () => void {
+    return this.timeoutListeners.add(callback)
+  }
+
   private async runKeepaliveTick(): Promise<void> {
     if (this.keepaliveInFlight) {
       return
@@ -129,7 +137,7 @@ export class PingPlugin extends BaseXMPPPlugin {
       const target = this.connection.context.domain
       const rtt = await this.ping(target, this.timeoutMs)
       this.missedPings = 0
-      this.onPingCallback?.(rtt)
+      this.pingListeners.emit(rtt)
     } catch (error) {
       // XEP-0199 §4.3.1: receiving service-unavailable or feature-not-implemented still proves the server is reachable
       if (
@@ -140,7 +148,7 @@ export class PingPlugin extends BaseXMPPPlugin {
         return
       }
       this.missedPings++
-      this.onTimeoutCallback?.(this.missedPings, error)
+      this.timeoutListeners.emit(this.missedPings, error)
       if (this.missedPings >= this.maxMissedPings) {
         this.stopKeepalive()
         this.connection.abort()
@@ -152,5 +160,7 @@ export class PingPlugin extends BaseXMPPPlugin {
 
   protected override onDispose(): void {
     this.stopKeepalive()
+    this.pingListeners.clear()
+    this.timeoutListeners.clear()
   }
 }

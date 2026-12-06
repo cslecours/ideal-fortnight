@@ -240,7 +240,7 @@ export class AuthForm extends LitElement {
         </div>
 
         <div class="field">
-          <label for="xmpp-user">JID</label>
+          <label for="xmpp-user">JID (or domain for SASL ANONYMOUS)</label>
           <input
             id="xmpp-user"
             class="mono"

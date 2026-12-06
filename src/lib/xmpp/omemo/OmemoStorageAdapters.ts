@@ -81,6 +81,7 @@ function decodeKeyPair(kp: SerializedKeyPair): OmemoKeyPair {
 export class SerializedOmemoStore implements OmemoStore {
   private state?: SerializedOmemoState
   private loadPromise?: Promise<SerializedOmemoState>
+  private writeQueue: Promise<void> = Promise.resolve()
 
   constructor(private readonly backend: OmemoSerializationBackend) {}
 
@@ -93,31 +94,40 @@ export class SerializedOmemoStore implements OmemoStore {
       return this.state
     }
     if (!this.loadPromise) {
-      this.loadPromise = this.backend.load().then((raw) => {
-        if (!raw) {
-          this.state = emptyState()
+      this.loadPromise = this.backend
+        .load()
+        .then((raw) => {
+          if (!raw) {
+            this.state = emptyState()
+            return this.state
+          }
+          const parsed = JSON.parse(raw) as Partial<SerializedOmemoState>
+          this.state = {
+            version: 1,
+            deviceId: parsed.deviceId,
+            identityKeyPair: parsed.identityKeyPair,
+            signedPreKeys: parsed.signedPreKeys ?? {},
+            preKeys: parsed.preKeys ?? {},
+            deviceLists: parsed.deviceLists ?? {},
+            trustStates: parsed.trustStates ?? {},
+            sessions: parsed.sessions ?? {},
+          }
           return this.state
-        }
-        const parsed = JSON.parse(raw) as Partial<SerializedOmemoState>
-        this.state = {
-          version: 1,
-          deviceId: parsed.deviceId,
-          identityKeyPair: parsed.identityKeyPair,
-          signedPreKeys: parsed.signedPreKeys ?? {},
-          preKeys: parsed.preKeys ?? {},
-          deviceLists: parsed.deviceLists ?? {},
-          trustStates: parsed.trustStates ?? {},
-          sessions: parsed.sessions ?? {},
-        }
-        return this.state
-      })
+        })
+        .catch((error) => {
+          this.loadPromise = undefined
+          throw error
+        })
     }
     return this.loadPromise
   }
 
   private async persist(): Promise<void> {
     const state = await this.ensureLoaded()
-    await this.backend.save(JSON.stringify(state))
+    const snapshot = JSON.stringify(state)
+    const write = this.writeQueue.then(() => this.backend.save(snapshot))
+    this.writeQueue = write.catch(() => {})
+    await write
   }
 
   async getLocalDeviceId(): Promise<number | undefined> {
@@ -308,7 +318,7 @@ export interface IndexedDbOmemoStoreOptions {
  * Browser `IndexedDB`-backed `OmemoStore` built on `SerializedOmemoStore`.
  */
 export class IndexedDbOmemoStore extends SerializedOmemoStore {
-  private dbPromise?: Promise<IDBDatabase>
+  private readonly dbState: { promise?: Promise<IDBDatabase> }
   private readonly dbName: string
   private readonly storeName: string
   private readonly recordKey: string
@@ -320,13 +330,13 @@ export class IndexedDbOmemoStore extends SerializedOmemoStore {
     const recordKey = options.recordKey ?? "state"
     const idbFactory = options.indexedDB ?? (typeof globalThis.indexedDB !== "undefined" ? globalThis.indexedDB : undefined)
 
-    let dbPromiseRef: Promise<IDBDatabase> | undefined
+    const dbState: { promise?: Promise<IDBDatabase> } = {}
     const openDb = (): Promise<IDBDatabase> => {
-      if (dbPromiseRef) return dbPromiseRef
+      if (dbState.promise) return dbState.promise
       if (!idbFactory) {
         return Promise.reject(new Error("IndexedDB is not available in this environment"))
       }
-      dbPromiseRef = new Promise<IDBDatabase>((resolve, reject) => {
+      const opening = new Promise<IDBDatabase>((resolve, reject) => {
         const request = idbFactory.open(dbName, 1)
         request.onupgradeneeded = () => {
           const db = request.result
@@ -335,9 +345,15 @@ export class IndexedDbOmemoStore extends SerializedOmemoStore {
           }
         }
         request.onsuccess = () => resolve(request.result)
-        request.onerror = () => reject(request.error ?? new Error("Failed to open IndexedDB"))
+        request.onerror = () => {
+          if (dbState.promise === opening) {
+            dbState.promise = undefined
+          }
+          reject(request.error ?? new Error("Failed to open IndexedDB"))
+        }
       })
-      return dbPromiseRef
+      dbState.promise = opening
+      return opening
     }
 
     super({
@@ -365,15 +381,16 @@ export class IndexedDbOmemoStore extends SerializedOmemoStore {
     this.storeName = storeName
     this.recordKey = recordKey
     this.idbFactory = idbFactory
-    this.dbPromise = dbPromiseRef
+    this.dbState = dbState
   }
 
   /** Close the underlying IndexedDB connection if open. */
   async close(): Promise<void> {
-    if (this.dbPromise) {
-      const db = await this.dbPromise
+    const pending = this.dbState.promise
+    this.dbState.promise = undefined
+    if (pending) {
+      const db = await pending
       db.close()
-      this.dbPromise = undefined
     }
   }
 

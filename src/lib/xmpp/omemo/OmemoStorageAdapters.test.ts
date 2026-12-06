@@ -1,5 +1,75 @@
 import { describe, expect, it } from "vitest"
-import { createNodeFileOmemoStore, SerializedOmemoStore } from "./OmemoStorageAdapters"
+import { createNodeFileOmemoStore, IndexedDbOmemoStore, SerializedOmemoStore } from "./OmemoStorageAdapters"
+
+function createMockIndexedDB(options?: { failFirstOpen?: boolean }) {
+  const stores = new Map<string, Map<string, unknown>>()
+  let openCount = 0
+  let closeCount = 0
+  let shouldFailOpen = options?.failFirstOpen ?? false
+
+  const idbFactory = {
+    open(_name: string, _version?: number) {
+      openCount++
+      const req: Record<string, unknown> = {}
+      const db = {
+        objectStoreNames: {
+          contains: (storeName: string) => stores.has(storeName),
+        },
+        createObjectStore: (storeName: string) => {
+          stores.set(storeName, new Map())
+        },
+        transaction: (storeName: string) => {
+          const map = stores.get(storeName) ?? new Map()
+          stores.set(storeName, map)
+          const tx: Record<string, unknown> = {
+            objectStore: () => ({
+              get: (key: string) => {
+                const getReq: Record<string, unknown> = {}
+                queueMicrotask(() => {
+                  getReq.result = map.get(key)
+                  ;(getReq.onsuccess as (() => void) | undefined)?.()
+                })
+                return getReq
+              },
+              put: (val: unknown, key: string) => {
+                map.set(key, val)
+                queueMicrotask(() => {
+                  ;(tx.oncomplete as (() => void) | undefined)?.()
+                })
+              },
+            }),
+          }
+          return tx
+        },
+        close: () => {
+          closeCount++
+        },
+      }
+      queueMicrotask(() => {
+        if (shouldFailOpen) {
+          shouldFailOpen = false
+          req.error = new Error("transient IDB open failure")
+          ;(req.onerror as (() => void) | undefined)?.()
+          return
+        }
+        req.result = db
+        ;(req.onupgradeneeded as (() => void) | undefined)?.()
+        ;(req.onsuccess as (() => void) | undefined)?.()
+      })
+      return req
+    },
+  } as unknown as IDBFactory
+
+  return {
+    idbFactory,
+    get openCount() {
+      return openCount
+    },
+    get closeCount() {
+      return closeCount
+    },
+  }
+}
 
 describe("OMEMO Storage Adapters", () => {
   it("round-trips identity keys, prekeys, signed prekeys, device lists, trust, and sessions via SerializedOmemoStore", async () => {
@@ -79,5 +149,63 @@ describe("OMEMO Storage Adapters", () => {
     } finally {
       await fs.rm(tmpDir, { recursive: true, force: true })
     }
+  })
+
+  it("serializes concurrent saves and recovers from transient load failures in SerializedOmemoStore", async () => {
+    let failNextLoad = true
+    const savedSnapshots: string[] = []
+    let releaseFirstSave!: () => void
+    const firstSaveGate = new Promise<void>((resolve) => {
+      releaseFirstSave = resolve
+    })
+
+    const store = new SerializedOmemoStore({
+      async load() {
+        if (failNextLoad) {
+          failNextLoad = false
+          throw new Error("transient read error")
+        }
+        return null
+      },
+      async save(json: string) {
+        if (savedSnapshots.length === 0) {
+          await firstSaveGate
+        }
+        savedSnapshots.push(json)
+      },
+    })
+
+    await expect(store.getLocalDeviceId()).rejects.toThrow("transient read error")
+    expect(await store.getLocalDeviceId()).toBeUndefined()
+
+    const p1 = store.setLocalDeviceId(111)
+    const p2 = store.setDeviceTrust("bob@example.com", 222, "verified")
+    releaseFirstSave()
+    await Promise.all([p1, p2])
+
+    expect(savedSnapshots).toHaveLength(2)
+    const finalState = JSON.parse(savedSnapshots[1]) as { deviceId?: number; trustStates?: Record<string, string> }
+    expect(finalState.deviceId).toBe(111)
+    expect(finalState.trustStates?.["bob@example.com::222"]).toBe("verified")
+  })
+
+  it("persists state, closes the database via close(), and recovers from transient open failure in IndexedDbOmemoStore", async () => {
+    const mock = createMockIndexedDB({ failFirstOpen: true })
+    const store1 = new IndexedDbOmemoStore({ indexedDB: mock.idbFactory, dbName: "test-omemo" })
+    expect(store1.getConfig()).toEqual({ dbName: "test-omemo", storeName: "omemo", recordKey: "state", available: true })
+
+    // First open fails transiently; retry must succeed instead of staying poisoned
+    await expect(store1.getLocalDeviceId()).rejects.toThrow("transient IDB open failure")
+    await store1.setLocalDeviceId(777)
+    expect(mock.openCount).toBe(2)
+
+    await store1.close()
+    expect(mock.closeCount).toBe(1)
+
+    // Re-opening after close works and reloads persisted data
+    const store2 = new IndexedDbOmemoStore({ indexedDB: mock.idbFactory, dbName: "test-omemo" })
+    expect(await store2.getLocalDeviceId()).toBe(777)
+    await store2.close()
+    expect(mock.closeCount).toBe(2)
   })
 })

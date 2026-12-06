@@ -2,6 +2,7 @@ import { b64ToBytes, bytesToB64 } from "../../crypto/b64"
 import { createElement as h } from "../../xml/createElement"
 import { isElement, parseXml } from "../../xml/parseXml"
 import { render } from "../../xml/render"
+import { getXmlSerializer } from "../../xml/shims"
 import type { XmlElement, XmlNode } from "../../xml/xmlElement"
 import { Namespaces } from "../namespaces"
 
@@ -268,7 +269,7 @@ export function parseSceEnvelope(xml: string): SceEnvelope {
   const rpad = children.find((el) => el.tagName === "rpad")?.textContent ?? undefined
 
   return {
-    contentXml: contentEl.toString(),
+    contentXml: getXmlSerializer().serializeToString(contentEl),
     contentElements,
     ...(from ? { from } : {}),
     ...(to ? { to } : {}),

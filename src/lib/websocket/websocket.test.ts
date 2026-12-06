@@ -92,4 +92,23 @@ describe("Websocket", () => {
     second.simulateOpen()
     expect(statuses.at(-1)).toBe(ConnectionStatus.Open)
   })
+
+  it("throws before logging on send() when closed and clears socket on onClose()", () => {
+    vi.stubGlobal("WebSocket", StubRawWebSocket)
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {})
+    try {
+      const ws = new Websocket({ debug: true })
+      expect(() => ws.send("<open/>")).toThrow("Socket is not open")
+      expect(logSpy).not.toHaveBeenCalled()
+
+      ws.connect("wss://example.com/ws", ["xmpp"])
+      const socket = StubRawWebSocket.instances[0]
+      socket.simulateOpen()
+      socket.simulateClose()
+      expect(ws.isOpen).toBe(false)
+      expect(() => ws.send("<open/>")).toThrow("Socket is not open")
+    } finally {
+      logSpy.mockRestore()
+    }
+  })
 })

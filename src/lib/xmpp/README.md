@@ -1,6 +1,6 @@
 # XMPP Module Guide
 
-All classes, helpers, and types below are exported from the package root (`ideal-fortnight` / `src/lib/index.ts`). Every plugin extends `BaseXMPPPlugin`, supports `dispose()`, and accepts `XMPPPluginAPI` (implemented by `XMPPConnection`).
+All classes, helpers, and types below are exported from the package root (`ideal-fortnight` / `src/lib/index.ts`). Every plugin extends `BaseXMPPPlugin` with idempotent `dispose()`; core plugins accept `XMPPPluginAPI` (implemented by `XMPPConnection`), while PEP plugins (`AvatarPlugin`, `BookmarksPlugin`) build on `PubSubPlugin`.
 
 ## Authentication & Stream Setup
 
@@ -12,7 +12,7 @@ All classes, helpers, and types below are exported from the package root (`ideal
 - **Endpoint Discovery:** XEP-0156 (`/.well-known/host-meta` & `/.well-known/host-meta.json`) via `discoverWebSocketUrl()` or automatically when `url` is omitted in `connect()`
 
 ```ts
-import { XMPPClient } from "../index"
+import { XMPPClient } from "ideal-fortnight"
 
 const client = new XMPPClient()
 
@@ -54,7 +54,7 @@ release()
 ## Roster & Presence (RFC 6121)
 
 ```ts
-import { PresencePlugin, RosterPlugin, XMPPClient } from "../index"
+import { PresencePlugin, RosterPlugin, XMPPClient } from "ideal-fortnight"
 
 const client = new XMPPClient()
 const roster = client.register("roster", new RosterPlugin(client.connection))
@@ -77,7 +77,7 @@ presence.setPresence({ show: "chat", status: "Available" })
 ## Multi-User Chat (XEP-0045) & PEP Bookmarks (XEP-0402)
 
 ```ts
-import { BookmarksPlugin, MucPlugin, PubSubPlugin, XMPPClient } from "../index"
+import { BookmarksPlugin, MucPlugin, PubSubPlugin, XMPPClient } from "ideal-fortnight"
 
 const client = new XMPPClient()
 const pubsub = client.register("pubsub", new PubSubPlugin(client.connection, { disco: client.disco }))
@@ -102,7 +102,7 @@ await bookmarks.setBookmark({
 ## Stream Management (XEP-0198) & Message Carbons (XEP-0280)
 
 ```ts
-import { CarbonsPlugin, StreamManagementPlugin, XMPPClient } from "../index"
+import { CarbonsPlugin, StreamManagementPlugin, XMPPClient } from "ideal-fortnight"
 
 const client = new XMPPClient()
 const sm = client.register(
@@ -128,7 +128,7 @@ const carbons = client.register(
 ## PubSub / PEP (XEP-0060 / XEP-0163)
 
 ```ts
-import { createElement, PubSubPlugin, XMPPClient } from "../index"
+import { createElement, PubSubPlugin, XMPPClient } from "ideal-fortnight"
 
 const client = new XMPPClient()
 const pubsub = client.register("pubsub", new PubSubPlugin(client.connection, { disco: client.disco }))
@@ -145,7 +145,7 @@ const items = await pubsub.getItems("urn:example:news")
 ## Message Archive Management (XEP-0313)
 
 ```ts
-import { MessageArchiveManagementPlugin, XMPPClient } from "../index"
+import { MessageArchiveManagementPlugin, XMPPClient } from "ideal-fortnight"
 
 const client = new XMPPClient()
 const mam = client.register("mam", new MessageArchiveManagementPlugin(client.connection))
@@ -162,8 +162,9 @@ if (prevParams) {
 
 ## Additional Plugins & Extensions
 
-- **Liveness & Hygiene:** `PingPlugin` (XEP-0199), `ClientStatePlugin` (XEP-0352), `BlockingPlugin` (XEP-0191)
+- **Liveness, Discovery & Hygiene:** `PingPlugin` (XEP-0199), `SoftwareVersionPlugin` (XEP-0092), `ClientStatePlugin` (XEP-0352), `BlockingPlugin` (XEP-0191)
+- **Groupchat Subscriptions:** `MucSubPlugin` (`urn:xmpp:mucsub:0` subscriptions & `parseMucSubEvents()`)
 - **Profiles & Files:** `AvatarPlugin` (XEP-0084), `VCardPlugin` (XEP-0054), `HttpUploadPlugin` (XEP-0363 + XEP-0066 OOB)
-- **Messaging UX:** `ChatStatesPlugin` (XEP-0085), `ChatMarkersPlugin` (XEP-0333 + XEP-0184), `stanzaIds` (XEP-0359), `hints` (XEP-0334), `messageCorrection` (XEP-0308), `reactions` (XEP-0444), `replies` (XEP-0461 + XEP-0428), `retraction` (XEP-0424)
-- **End-to-End Encryption:** `OmemoPlugin` (XEP-0384 OMEMO 2 + XEP-0420 SCE + XEP-0380 EME)
+- **Messaging UX:** `ChatStatesPlugin` (XEP-0085), `ChatMarkersPlugin` (XEP-0333 + XEP-0184), Stanza IDs (`originIdElement`, `parseStanzaIds`, XEP-0359), Processing Hints (`noStoreHint`, `storeHint`, XEP-0334), Corrections (`replaceElement`, XEP-0308), Reactions (`reactionsElement`, XEP-0444), Replies & Fallbacks (`replyElement`, `fallbackElement`, XEP-0461 + XEP-0428), Retraction (`retractElement`, XEP-0424)
+- **End-to-End Encryption:** `OmemoPlugin` (XEP-0384 OMEMO 2 + XEP-0420 SCE + XEP-0380 EME) with `InMemoryOmemoStore`, `SerializedOmemoStore`, `createNodeFileOmemoStore()`, and `IndexedDbOmemoStore`
 - **References:** [RFC 6120](https://datatracker.ietf.org/doc/html/rfc6120), [RFC 6121](https://datatracker.ietf.org/doc/html/rfc6121), [RFC 7395](https://datatracker.ietf.org/doc/html/rfc7395), [XMPP Extensions](https://xmpp.org/extensions/)

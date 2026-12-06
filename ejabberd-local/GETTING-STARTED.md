@@ -1,7 +1,7 @@
 # Get an XMPP Server running locally
 
-#### Prerequisites : 
-- Brew
+#### Prerequisites
+- [`mkcert`](https://github.com/FiloSottile/mkcert) (or `openssl` for custom self-signed certs)
 - [Apple `container`](https://github.com/apple/container) or Docker
 
 
@@ -18,7 +18,10 @@ Add the following into your `/etc/hosts` file
 127.0.0.1       upload.ideal-fortnight.example
 ```
 
-- Run `./make-certs.sh` to create your `.certs` folder
+- Generate local TLS certificates into `ejabberd-local/.certs` (from the repo root):
+  ```bash
+  sh ./ejabberd-local/make-certs.sh
+  ```
 - If using Apple `container`, make sure the runtime service is started:
   ```bash
   container system start
@@ -38,10 +41,12 @@ Add the following into your `/etc/hosts` file
   npm run start-local-env -- container
   npm run start-local-env -- docker
   ```
-- Create your admin and E2E test users while the server is running:
+- Create your admin and E2E test users while the server is running (auto-detects `container`/`docker`, or pass `container`/`docker` explicitly):
   ```bash
   # Registers admin, alice, and bob on ideal-fortnight.example
   sh ./ejabberd-local/register-test-users.sh
+  # or explicitly:
+  sh ./ejabberd-local/register-test-users.sh docker
   ```
   Or register individual users manually:
   ```bash
@@ -65,6 +70,8 @@ NODE_EXTRA_CA_CERTS="$(mkcert -CAROOT)/rootCA.pem" npm run test:e2e
 $env:NODE_EXTRA_CA_CERTS = "$(mkcert -CAROOT)\rootCA.pem"; npm run test:e2e
 ```
 
-Override defaults with `XMPP_E2E_URL`, `XMPP_E2E_DOMAIN`, `XMPP_E2E_MUC_DOMAIN`, `XMPP_E2E_ALICE_USER`, `XMPP_E2E_ALICE_PASS`, `XMPP_E2E_BOB_USER`, and `XMPP_E2E_BOB_PASS` if targeting another server.
+Override defaults with `XMPP_E2E_URL`, `XMPP_E2E_DOMAIN`, `XMPP_E2E_MUC_DOMAIN`, `XMPP_E2E_HTTP_BASE`, `XMPP_E2E_ADMIN_USER`, `XMPP_E2E_ADMIN_PASS`, `XMPP_E2E_ALICE_USER`, `XMPP_E2E_ALICE_PASS`, `XMPP_E2E_BOB_USER`, `XMPP_E2E_BOB_PASS`, and `CONTAINER_RUNTIME` if targeting another server or runtime.
+
+> Note: This same E2E suite also runs automatically in GitHub Actions via `.github/workflows/e2e.yml`.
 
 

@@ -6,7 +6,7 @@ This document tracks the current implementation baseline of **Ideal Fortnight** 
 
 ## Current Baseline (Phases 1–4 Complete)
 
-The library builds cleanly as an ES module (`dist/index.js` + `dist/index.d.ts`) via `npm run build`, passes strict TypeScript checks across library, testjig, and unit tests (`npm run typecheck`), passes strict Biome checks with **0 errors and 0 warnings** (`npm run lint`), and passes **37 unit test suites / 161 tests** (`npm test`).
+The library builds cleanly as an ES module (`dist/index.js` + `dist/index.d.ts`) via `npm run build`, passes strict TypeScript checks across library, testjig, unit tests, and E2E suite (`npm run typecheck`), passes strict Biome checks with **0 errors and 0 warnings** (`npm run lint`), and passes **38 unit test suites / 170 tests** (`npm test`).
 
 ### Implemented & Verified
 
@@ -51,7 +51,7 @@ The library builds cleanly as an ES module (`dist/index.js` + `dist/index.d.ts`)
 ## Phase 5 — Integration Testing, Polish, & Release
 
 ### 5.1 Live Integration Test Suite (Implemented)
-An opt-in live E2E suite (`npm run test:e2e`, configured via `vitest.e2e.config.ts` and `src/e2e/xmpp.e2e.ts`) tests real-server interoperability against `ejabberd-local/` (see `ejabberd-local/GETTING-STARTED.md` and `ejabberd-local/register-test-users.sh`):
+An opt-in live E2E suite (`npm run test:e2e`, configured via `vitest.e2e.config.ts` and `src/e2e/xmpp.e2e.ts`, and automated in CI via `.github/workflows/e2e.yml`) tests real-server interoperability against `ejabberd-local/` (see `ejabberd-local/GETTING-STARTED.md` and `ejabberd-local/register-test-users.sh`):
 - `SCRAM-SHA-256` auth + resource bind + Ping RTT + Software Version + RFC 7395 `<close/>`.
 - Stream Management `<enable/>` → abrupt WebSocket drop (`abort()`) → `<resume/>` → verify unacked message delivery to Bob.
 - Sent and received Message Carbons across two Alice resources.

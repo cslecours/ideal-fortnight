@@ -37,12 +37,12 @@
   },
   "scripts": {
     "build": "vite build && tsc -p tsconfig.build.json",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.build.json --noEmit",
     "start": "vite",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
-    "lint": "biome check src",
+    "lint": "biome check",
     "deps:update": "npx -y npm-check-updates -u && npm install && npx biome migrate --write && npm run lint && npm run typecheck && npm test && npm run build",
     "start-local-env": "sh ./ejabberd-local/run-dev-env.sh"
   },

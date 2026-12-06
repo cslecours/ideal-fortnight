@@ -145,7 +145,7 @@ export class ChatMessage extends LitElement {
       margin-bottom: 0.38rem;
       border-left: 3px solid var(--accent);
       border-radius: 4px;
-      background: light-dark(rgba(15, 23, 42, 0.05), rgba(255, 255, 255, 0.08));
+      background: var(--chat-bubble-quote-bg);
       cursor: pointer;
       font-size: 0.78rem;
       max-width: 100%;
@@ -153,9 +153,9 @@ export class ChatMessage extends LitElement {
     }
 
     .row.mine .reply-quote {
-      border-left-color: rgba(255, 255, 255, 0.75);
-      background: rgba(255, 255, 255, 0.16);
-      color: rgba(255, 255, 255, 0.92);
+      border-left-color: var(--chat-bubble-mine-border);
+      background: var(--chat-bubble-mine-surface);
+      color: var(--chat-bubble-mine-muted);
     }
 
     .reply-author {
@@ -192,7 +192,7 @@ export class ChatMessage extends LitElement {
       margin-top: 0.3rem;
       padding: 0.4rem 0.6rem;
       border-radius: var(--radius-sm);
-      background: light-dark(rgba(15, 23, 42, 0.06), rgba(255, 255, 255, 0.08));
+      background: var(--chat-bubble-quote-bg);
       color: inherit;
       text-decoration: none;
       font-size: 0.82rem;
@@ -200,8 +200,8 @@ export class ChatMessage extends LitElement {
     }
 
     .row.mine .oob-card {
-      background: rgba(255, 255, 255, 0.18);
-      color: #fff;
+      background: var(--chat-bubble-mine-surface);
+      color: var(--chat-bubble-mine-text);
     }
 
     .oob-card:hover {
@@ -222,7 +222,7 @@ export class ChatMessage extends LitElement {
     .badge {
       padding: 0 4px;
       border-radius: 3px;
-      background: rgba(127, 127, 127, 0.2);
+      background: var(--chat-badge-bg);
       font-size: 0.64rem;
       font-family: var(--font-mono);
     }
@@ -233,7 +233,7 @@ export class ChatMessage extends LitElement {
     }
 
     .receipt.displayed {
-      color: #7dd3fc;
+      color: var(--receipt-displayed);
       opacity: 1;
     }
 

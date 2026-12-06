@@ -198,21 +198,27 @@ export class ChatComposer extends LitElement {
   private isComposing = false
   private pauseTimer?: ReturnType<typeof setTimeout>
 
-  protected updated(changed: Map<string, unknown>): void {
+  protected willUpdate(changed: Map<string, unknown>): void {
     if (changed.has("editingMessage")) {
       if (this.editingMessage) {
         this.text = this.editingMessage.body
-        void this.updateComplete.then(() => {
-          this.resizeTextarea()
-          this.textareaEl?.focus()
-        })
       } else if (changed.get("editingMessage")) {
         this.text = ""
+      }
+    }
+  }
+
+  protected updated(changed: Map<string, unknown>): void {
+    if (changed.has("editingMessage")) {
+      if (this.editingMessage) {
+        this.resizeTextarea()
+        this.textareaEl?.focus()
+      } else if (changed.get("editingMessage")) {
         this.resizeTextarea()
       }
     }
     if (changed.has("replyingTo") && this.replyingTo) {
-      void this.updateComplete.then(() => this.textareaEl?.focus())
+      this.textareaEl?.focus()
     }
   }
 

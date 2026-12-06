@@ -39,9 +39,7 @@ import {
   PresencePlugin,
   type PresenceShow,
   PubSubPlugin,
-  parseForwarded,
   parseJid,
-  parsePubSubEvents,
   parseXml,
   privateCarbonHint,
   type RosterCacheSnapshot,
@@ -450,23 +448,20 @@ export class AppComponent extends LitElement {
       })
     )
 
-    // Live inbound 1:1 messages
+    // Live inbound 1:1 messages via XMPPClient's unified pipeline
     this.cleanups.push(
-      this.connection.on({ tagName: "message" }, (el) => {
-        if (el.getAttribute("type") === "groupchat" || el.getAttribute("type") === "error") {
+      this.client.onMessage((msg) => {
+        if (msg.source !== "live" || msg.type === "error") {
           return
         }
-        // Carbons, MAM, and PubSub events are handled by their dedicated plugins
-        if (parseForwarded(el) || parsePubSubEvents(el).length > 0) {
-          return
-        }
-        const from = el.getAttribute("from")
+        const el = msg.raw
+        const from = msg.from
         if (!from) return
         const peerBare = getBareJidFromJid(from)
         const key = conversationKey("chat", peerBare)
         const current = this.messagesByConv.get(key) ?? []
         const next = ingestMessageElement(current, el, {
-          ownJid: this.connection.jid ?? this.ownBareJid,
+          ownJid: this.client.jid ?? this.ownBareJid,
           archiveJid: this.ownBareJid,
           isGroupchat: false,
           rawXml: serializeElement(el),
@@ -546,7 +541,7 @@ export class AppComponent extends LitElement {
 
     // Stream errors
     this.cleanups.push(
-      this.connection.onStreamError((err) => {
+      this.client.onStreamError((err) => {
         this.showError(`Stream error: ${err.message}`)
       })
     )
@@ -580,7 +575,7 @@ export class AppComponent extends LitElement {
 
     // Connection lifecycle
     this.cleanups.push(
-      this.connection.onConnectionStatusChange((status) => {
+      this.client.onConnectionStatusChange((status) => {
         this.status = status
         this.csiSupported = this.clientStatePlugin.isSupported()
         this.csiState = this.clientStatePlugin.state
@@ -959,7 +954,7 @@ export class AppComponent extends LitElement {
       if (isGroupchat) {
         this.mucPlugin.sendMessage(jid, body, children, msgId)
       } else {
-        this.connection.sendMessage({ to: jid, type: "chat", id: msgId }, [createElement("body", {}, body), ...children])
+        this.client.sendMessage({ to: jid, type: "chat", id: msgId }, [createElement("body", {}, body), ...children])
       }
       this.editingMessage = undefined
       return
@@ -989,7 +984,7 @@ export class AppComponent extends LitElement {
     if (isGroupchat) {
       this.mucPlugin.sendMessage(jid, finalBody, extraChildren, msgId)
     } else {
-      this.connection.sendMessage({ to: jid, type: "chat", id: msgId }, [createElement("body", {}, finalBody), ...extraChildren])
+      this.client.sendMessage({ to: jid, type: "chat", id: msgId }, [createElement("body", {}, finalBody), ...extraChildren])
     }
   }
 
@@ -1007,7 +1002,7 @@ export class AppComponent extends LitElement {
         this.mucPlugin.sendMessage(this.selectedTarget.jid, url, extra, msgId)
       } else {
         extra.push(markableElement(), receiptRequestElement())
-        this.connection.sendMessage({ to: this.selectedTarget.jid, type: "chat", id: msgId }, [createElement("body", {}, url), ...extra])
+        this.client.sendMessage({ to: this.selectedTarget.jid, type: "chat", id: msgId }, [createElement("body", {}, url), ...extra])
       }
       this.showToast(`Uploaded ${file.name}`)
     } catch (err) {
@@ -1030,7 +1025,7 @@ export class AppComponent extends LitElement {
     const targetId = isGroupchat
       ? (message.stanzaId ?? message.originId ?? message.id)
       : (message.originId ?? message.stanzaAttrId ?? message.id)
-    this.connection.sendMessage({ to: jid, type: isGroupchat ? "groupchat" : "chat", id: crypto.randomUUID() }, [
+    this.client.sendMessage({ to: jid, type: isGroupchat ? "groupchat" : "chat", id: crypto.randomUUID() }, [
       reactionsElement(targetId, updatedMine),
       storeHint(),
     ])
@@ -1043,7 +1038,7 @@ export class AppComponent extends LitElement {
     const targetId = message.originId ?? message.stanzaAttrId ?? message.id
     const fallbackBody = "This person attempted to retract a previous message, but your client doesn't support it."
 
-    this.connection.sendMessage({ to: jid, type: isGroupchat ? "groupchat" : "chat", id: crypto.randomUUID() }, [
+    this.client.sendMessage({ to: jid, type: isGroupchat ? "groupchat" : "chat", id: crypto.randomUUID() }, [
       retractElement(targetId),
       fallbackElement(Namespaces.RETRACT),
       createElement("body", {}, fallbackBody),
@@ -1550,7 +1545,7 @@ export class AppComponent extends LitElement {
                     Request SM Ack (&lt;r/&gt;)
                   </button>
                   <div class="menu-divider"></div>
-                  <button class="danger" @click=${() => void this.connection.disconnect()}>Disconnect</button>
+                  <button class="danger" @click=${() => void this.client.disconnect()}>Disconnect</button>
                 `
               : html`
                   <button
@@ -1631,7 +1626,7 @@ export class AppComponent extends LitElement {
             <roster-list
               .selectedJid=${selectedChatJid}
               .roster=${contacts}
-              @selected=${(e: CustomEvent<string>) => this.selectConversation({ type: "chat", jid: e.detail })}
+              @select-contact=${(e: CustomEvent<string>) => this.selectConversation({ type: "chat", jid: e.detail })}
             ></roster-list>
           </div>
 

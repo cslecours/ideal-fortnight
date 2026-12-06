@@ -158,7 +158,7 @@ export class AuthForm extends LitElement {
   @state() private resource = ""
   @state() private showPassword = false
 
-  protected updated(changed: Map<string, unknown>): void {
+  protected willUpdate(changed: Map<string, unknown>): void {
     if (changed.has("data") && this.data) {
       this.url = this.data.url ?? ""
       this.user = this.data.user ?? ""

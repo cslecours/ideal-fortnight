@@ -25,12 +25,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: "npm"
@@ -51,7 +51,7 @@ jobs:
       - name: Generate self-signed TLS certificates for ejabberd
         run: |
           set -euo pipefail
-          CERT_DIR="$PWD/ejabberd-local/.certs"
+          CERT_DIR="$GITHUB_WORKSPACE/ejabberd-local/.certs"
           mkdir -p "$CERT_DIR"
           cd "$CERT_DIR"
 
@@ -85,8 +85,8 @@ jobs:
         run: |
           set -euo pipefail
           docker run -d --name ejabberd \
-            -v "$PWD/ejabberd-local/ejabberd.yml:/opt/ejabberd/conf/ejabberd.yml:ro" \
-            -v "$PWD/ejabberd-local/.certs:/opt/ejabberd/ideal-fortnight.example:ro" \
+            -v "$GITHUB_WORKSPACE/ejabberd-local/ejabberd.yml:/opt/ejabberd/conf/ejabberd.yml:ro" \
+            -v "$GITHUB_WORKSPACE/ejabberd-local/.certs:/opt/ejabberd/ideal-fortnight.example:ro" \
             -p 5222:5222 \
             -p 5223:5223 \
             -p 5280:5280 \

@@ -77,12 +77,13 @@ For instructions on running a local `ejabberd` instance with TLS certificates an
 ### Scripts
 
 ```sh
-npm test           # Run Vitest unit test suite
-npm run test:watch # Run Vitest in watch mode
-npm run test:e2e   # Run opt-in live E2E integration tests against ejabberd-local
-npm run typecheck  # Typecheck library, testjig, unit tests, and E2E suite
-npm run lint       # Run Biome checks on src/
-npm run build      # Build ESM library bundle + TypeScript declarations into dist/
+npm test                # Run Vitest unit test suite
+npm run test:watch      # Run Vitest in watch mode
+npm run test:e2e        # Run opt-in live E2E integration tests against ejabberd-local
+npm run start-local-env # Start the local ejabberd Docker / Apple container server
+npm run typecheck       # Typecheck library, testjig, unit tests, E2E suite, and build declarations
+npm run lint            # Run Biome checks on src/ and root config files
+npm run build           # Build ESM library bundle + TypeScript declarations into dist/
 ```
 
 ## Contributing

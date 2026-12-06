@@ -110,7 +110,7 @@ export async function connectAccount(
     const reason = error instanceof Error ? error.message : String(error)
     throw new Error(
       `Failed to connect ${account.bareJid} to ${config.url} (${reason}).\n` +
-        `Make sure ejabberd-local is running (npm run start-local-env), test users exist (./ejabberd-local/register-test-users.sh), ` +
+        `Make sure ejabberd-local is running (npm run start-local-env), test users exist (sh ./ejabberd-local/register-test-users.sh), ` +
         `and Node trusts the mkcert CA (set NODE_EXTRA_CA_CERTS="$(mkcert -CAROOT)/rootCA.pem" or NODE_TLS_REJECT_UNAUTHORIZED=0).`
     )
   }

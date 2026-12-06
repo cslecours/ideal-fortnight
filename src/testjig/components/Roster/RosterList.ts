@@ -30,7 +30,7 @@ export class RosterList extends LitElement {
       ${this.roster.map(
         (item) => html`
           <roster-item
-            @click=${() => this.dispatchEvent(new CustomEvent<string>("selected", { detail: item.jid, bubbles: true, composed: true }))}
+            @click=${() => this.dispatchEvent(new CustomEvent<string>("select-contact", { detail: item.jid, bubbles: true, composed: true }))}
             ?selected=${this.selectedJid === item.jid}
             .jid=${item.jid}
             .name=${item.name || item.jid}

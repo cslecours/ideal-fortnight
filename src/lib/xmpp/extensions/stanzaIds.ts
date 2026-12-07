@@ -1,8 +1,8 @@
-import { createElement as h } from "../../xml/createElement"
-import { isElement } from "../../xml/parseXml"
-import type { XmlElement } from "../../xml/xmlElement"
-import { getBareJidFromJid } from "../jid"
-import { Namespaces } from "../namespaces"
+import { createElement as h } from "../../xml/createElement.js"
+import { isElement } from "../../xml/parseXml.js"
+import type { XmlElement } from "../../xml/xmlElement.js"
+import { getBareJidFromJid } from "../jid.js"
+import { Namespaces } from "../namespaces.js"
 
 // XEP-0359: Unique and Stable Stanza IDs — https://xmpp.org/extensions/xep-0359.html
 

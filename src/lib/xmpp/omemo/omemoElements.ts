@@ -1,10 +1,10 @@
-import { b64ToBytes, bytesToB64 } from "../../crypto/b64"
-import { createElement as h } from "../../xml/createElement"
-import { isElement, parseXml } from "../../xml/parseXml"
-import { render } from "../../xml/render"
-import { getXmlSerializer } from "../../xml/shims"
-import type { XmlElement, XmlNode } from "../../xml/xmlElement"
-import { Namespaces } from "../namespaces"
+import { b64ToBytes, bytesToB64 } from "../../crypto/b64.js"
+import { createElement as h } from "../../xml/createElement.js"
+import { isElement, parseXml } from "../../xml/parseXml.js"
+import { render } from "../../xml/render.js"
+import { getXmlSerializer } from "../../xml/shims.js"
+import type { XmlElement, XmlNode } from "../../xml/xmlElement.js"
+import { Namespaces } from "../namespaces.js"
 
 // XEP-0384: OMEMO Encryption (urn:xmpp:omemo:2) — https://xmpp.org/extensions/xep-0384.html
 // XEP-0420: Stanza Content Encryption (urn:xmpp:sce:1) — https://xmpp.org/extensions/xep-0420.html

@@ -1,7 +1,7 @@
-import { createElement as h } from "../../xml/createElement"
-import { isElement } from "../../xml/parseXml"
-import type { XmlElement } from "../../xml/xmlElement"
-import { Namespaces } from "../namespaces"
+import { createElement as h } from "../../xml/createElement.js"
+import { isElement } from "../../xml/parseXml.js"
+import type { XmlElement } from "../../xml/xmlElement.js"
+import { Namespaces } from "../namespaces.js"
 
 // XEP-0203: Delayed Delivery — https://xmpp.org/extensions/xep-0203.html
 

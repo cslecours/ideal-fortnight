@@ -1,15 +1,21 @@
-import { fromElement } from "../../xml/fromElement"
-import { findChildElement, getChildElements } from "../../xml/parseXml"
-import type { XmlElement } from "../../xml/xmlElement"
-import { BaseXMPPPlugin, type Unsubscribe } from "../BasePlugin"
-import { Namespaces } from "../namespaces"
-import { capabilitiesStanzaPart } from "../stanza"
-import type { XMPPPluginAPI } from "../XMPP.api"
-import { StanzaError } from "../xmpp.errors"
-import { buildCapabilities, type Capabilities, type CapabilityForm, type CapabilityIdentity, toVerHash } from "./caps/capabilities"
-import { capabilitiesCache } from "./caps/capabilitiesCache"
-import { type DiscoItem, discoInfoQueryStanza, discoInfoResultStanza, discoItemsQueryStanza, discoItemsResultStanza } from "./discoElements"
-import { fromDiscoResult } from "./discoResult"
+import { fromElement } from "../../xml/fromElement.js"
+import { findChildElement, getChildElements } from "../../xml/parseXml.js"
+import type { XmlElement } from "../../xml/xmlElement.js"
+import { BaseXMPPPlugin, type Unsubscribe } from "../BasePlugin.js"
+import { Namespaces } from "../namespaces.js"
+import { capabilitiesStanzaPart } from "../stanza.js"
+import type { XMPPPluginAPI } from "../XMPP.api.js"
+import { StanzaError } from "../xmpp.errors.js"
+import { buildCapabilities, type Capabilities, type CapabilityForm, type CapabilityIdentity, toVerHash } from "./caps/capabilities.js"
+import { capabilitiesCache } from "./caps/capabilitiesCache.js"
+import {
+  type DiscoItem,
+  discoInfoQueryStanza,
+  discoInfoResultStanza,
+  discoItemsQueryStanza,
+  discoItemsResultStanza,
+} from "./discoElements.js"
+import { fromDiscoResult } from "./discoResult.js"
 
 export interface PeerCapsInfo {
   node: string

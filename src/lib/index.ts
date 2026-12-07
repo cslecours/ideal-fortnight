@@ -1,15 +1,15 @@
-export { b64ToBytes, b64ToUtf8, bytesToB64, fromB64, toB64, utf8ToB64 } from "./crypto/b64"
-export { sha1, sha1Hex } from "./crypto/crypto.ponyfill"
-export { Websocket, type WebsocketOptions } from "./websocket/websocket"
-export { ConnectionStatus } from "./websocket/websocket.models"
-export { createElement } from "./xml/createElement"
-export { type BasicReturnType, fromElement } from "./xml/fromElement"
-export { findChildElement, getChildElements, getChildText, isElement, isTextNode, parseXml } from "./xml/parseXml"
-export { createDocumentElement, render } from "./xml/render"
-export type { XmlAttributes, XmlElement, XmlNode } from "./xml/xmlElement"
-export { type DoAuthOptions, doAuth } from "./xmpp/auth/auth"
-export type { AuthData } from "./xmpp/auth/auth.models"
-export { anonymousAuthChallenge, plainAuthChallenge, xOauth2Challenge } from "./xmpp/auth/sasl"
+export { b64ToBytes, b64ToUtf8, bytesToB64, fromB64, toB64, utf8ToB64 } from "./crypto/b64.js"
+export { sha1, sha1Hex } from "./crypto/crypto.ponyfill.js"
+export { Websocket, type WebsocketOptions } from "./websocket/websocket.js"
+export { ConnectionStatus } from "./websocket/websocket.models.js"
+export { createElement } from "./xml/createElement.js"
+export { type BasicReturnType, fromElement } from "./xml/fromElement.js"
+export { findChildElement, getChildElements, getChildText, isElement, isTextNode, parseXml } from "./xml/parseXml.js"
+export { createDocumentElement, render } from "./xml/render.js"
+export type { XmlAttributes, XmlElement, XmlNode } from "./xml/xmlElement.js"
+export { type DoAuthOptions, doAuth } from "./xmpp/auth/auth.js"
+export type { AuthData } from "./xmpp/auth/auth.models.js"
+export { anonymousAuthChallenge, plainAuthChallenge, xOauth2Challenge } from "./xmpp/auth/sasl.js"
 export {
   type Bind2InlineOptions,
   computeHtInitialResponse,
@@ -25,7 +25,7 @@ export {
   sasl2ResponseStanza,
   type UserAgentInfo,
   verifyHtResponderData,
-} from "./xmpp/auth/sasl2"
+} from "./xmpp/auth/sasl2.js"
 export {
   buildDowngradeProtectionString,
   computeDowngradeProtectionHash,
@@ -34,9 +34,9 @@ export {
   type ScramDowngradeProtectionOptions,
   type ScramMechanism,
   type ScramSession,
-} from "./xmpp/auth/scram"
-export { authResponseStanza, authStanza, bindStanza, closeStanza, openStanza } from "./xmpp/auth/xmlAuthMessages"
-export { BaseXMPPPlugin, ListenerSet, type Unsubscribe } from "./xmpp/BasePlugin"
+} from "./xmpp/auth/scram.js"
+export { authResponseStanza, authStanza, bindStanza, closeStanza, openStanza } from "./xmpp/auth/xmlAuthMessages.js"
+export { BaseXMPPPlugin, ListenerSet, type Unsubscribe } from "./xmpp/BasePlugin.js"
 export {
   buildCapabilities,
   type Capabilities,
@@ -46,17 +46,17 @@ export {
   compareOctets,
   toVerHash,
   toVerString,
-} from "./xmpp/disco/caps/capabilities"
-export { capabilitiesCache } from "./xmpp/disco/caps/capabilitiesCache"
-export { DiscoPlugin, type DiscoPluginOptions, type PeerCapsInfo } from "./xmpp/disco/DiscoPlugin"
+} from "./xmpp/disco/caps/capabilities.js"
+export { capabilitiesCache } from "./xmpp/disco/caps/capabilitiesCache.js"
+export { DiscoPlugin, type DiscoPluginOptions, type PeerCapsInfo } from "./xmpp/disco/DiscoPlugin.js"
 export {
   type DiscoItem,
   discoInfoQueryStanza,
   discoInfoResultStanza,
   discoItemsQueryStanza,
   discoItemsResultStanza,
-} from "./xmpp/disco/discoElements"
-export { fromDiscoResult } from "./xmpp/disco/discoResult"
+} from "./xmpp/disco/discoElements.js"
+export { fromDiscoResult } from "./xmpp/disco/discoResult.js"
 export {
   buildDataForm,
   buildSubmitForm,
@@ -69,10 +69,10 @@ export {
   getFieldValues,
   parseDataForm,
   parseDataForms,
-} from "./xmpp/extensions/dataForms"
-export { buildDelay, type DelayInfo, parseDelay } from "./xmpp/extensions/delay"
-export { EME_NAMESPACES, type ExplicitMessageEncryption, emeElement, parseEme } from "./xmpp/extensions/eme"
-export { buildForwarded, type ForwardedStanza, parseForwarded } from "./xmpp/extensions/forwarding"
+} from "./xmpp/extensions/dataForms.js"
+export { buildDelay, type DelayInfo, parseDelay } from "./xmpp/extensions/delay.js"
+export { EME_NAMESPACES, type ExplicitMessageEncryption, emeElement, parseEme } from "./xmpp/extensions/eme.js"
+export { buildForwarded, type ForwardedStanza, parseForwarded } from "./xmpp/extensions/forwarding.js"
 export {
   hintElement,
   type MessageProcessingHint,
@@ -81,15 +81,15 @@ export {
   noStoreHint,
   parseHints,
   storeHint,
-} from "./xmpp/extensions/hints"
+} from "./xmpp/extensions/hints.js"
 export {
   isValidCorrectionSender,
   type MessageCorrection,
   parseMessageCorrection,
   replaceElement,
-} from "./xmpp/extensions/messageCorrection"
-export { occupantIdElement, parseOccupantId } from "./xmpp/extensions/occupantId"
-export { type MessageReactions, parseReactions, reactionsElement } from "./xmpp/extensions/reactions"
+} from "./xmpp/extensions/messageCorrection.js"
+export { occupantIdElement, parseOccupantId } from "./xmpp/extensions/occupantId.js"
+export { type MessageReactions, parseReactions, reactionsElement } from "./xmpp/extensions/reactions.js"
 export {
   type FallbackIndication,
   type FallbackRange,
@@ -99,7 +99,7 @@ export {
   parseReply,
   replyElement,
   stripFallbackBody,
-} from "./xmpp/extensions/replies"
+} from "./xmpp/extensions/replies.js"
 export {
   type MessageModerationInfo,
   type MessageRetraction,
@@ -107,8 +107,8 @@ export {
   moderateMessageElement,
   parseRetraction,
   retractElement,
-} from "./xmpp/extensions/retraction"
-export { buildRsmSet, parseRsmSet, type RsmRequest, type RsmSet } from "./xmpp/extensions/rsm"
+} from "./xmpp/extensions/retraction.js"
+export { buildRsmSet, parseRsmSet, type RsmRequest, type RsmSet } from "./xmpp/extensions/rsm.js"
 export {
   getTrustedStanzaId,
   originIdElement,
@@ -116,8 +116,8 @@ export {
   parseStanzaIds,
   type StanzaId,
   stanzaIdElement,
-} from "./xmpp/extensions/stanzaIds"
-export { getBareJidFromJid, getDomain, getNodeFromJid, getResourceFromJid, type ParsedJid, parseJid } from "./xmpp/jid"
+} from "./xmpp/extensions/stanzaIds.js"
+export { getBareJidFromJid, getDomain, getNodeFromJid, getResourceFromJid, type ParsedJid, parseJid } from "./xmpp/jid.js"
 export {
   BOOKMARKS_PUBLISH_OPTIONS,
   type Bookmark,
@@ -126,7 +126,7 @@ export {
   type BookmarksPluginOptions,
   buildBookmarkConference,
   parseBookmarkItem,
-} from "./xmpp/muc/BookmarksPlugin"
+} from "./xmpp/muc/BookmarksPlugin.js"
 export {
   type DirectMucInvite,
   type DirectMucInviteOptions,
@@ -145,22 +145,22 @@ export {
   type MucSelfPingResult,
   type MucSelfPingStatus,
   parseDirectMucInvite,
-} from "./xmpp/muc/MucPlugin"
+} from "./xmpp/muc/MucPlugin.js"
 export {
   type MucSubEvent,
   type MucSubMessagePayload,
   MucSubPlugin,
   type MucSubPluginOptions,
   parseMucSubEvents,
-} from "./xmpp/muc/MucSubPlugin"
+} from "./xmpp/muc/MucSubPlugin.js"
 export {
   getRoomsSubscriptions,
   type MucSubSubscriptionType,
   type RoomAffiliation,
   subscribeToRoom,
   unsubscribeFromRoom,
-} from "./xmpp/muc/queries"
-export { Namespaces } from "./xmpp/namespaces"
+} from "./xmpp/muc/queries.js"
+export { Namespaces } from "./xmpp/namespaces.js"
 export {
   type DecryptFromDeviceParams,
   decryptOmemoPayload,
@@ -169,21 +169,21 @@ export {
   type GeneratedDeviceMaterial,
   type OmemoCryptoEngine,
   WebCryptoOmemoEngine,
-} from "./xmpp/omemo/OmemoCrypto"
+} from "./xmpp/omemo/OmemoCrypto.js"
 export {
   type DecryptedOmemoMessage,
   OmemoPlugin,
   type OmemoPluginOptions,
   type OmemoTrustPolicy,
   type SendEncryptedMessageOptions,
-} from "./xmpp/omemo/OmemoPlugin"
+} from "./xmpp/omemo/OmemoPlugin.js"
 export {
   createNodeFileOmemoStore,
   IndexedDbOmemoStore,
   type IndexedDbOmemoStoreOptions,
   type OmemoSerializationBackend,
   SerializedOmemoStore,
-} from "./xmpp/omemo/OmemoStorageAdapters"
+} from "./xmpp/omemo/OmemoStorageAdapters.js"
 export {
   InMemoryOmemoStore,
   type OmemoKeyPair,
@@ -192,7 +192,7 @@ export {
   type OmemoSignedPreKeyRecord,
   type OmemoStore,
   type OmemoTrustState,
-} from "./xmpp/omemo/OmemoStore"
+} from "./xmpp/omemo/OmemoStore.js"
 export {
   buildBundleElement,
   buildDeviceListElement,
@@ -207,7 +207,7 @@ export {
   parseEncryptedElement,
   parseSceEnvelope,
   type SceEnvelope,
-} from "./xmpp/omemo/omemoElements"
+} from "./xmpp/omemo/omemoElements.js"
 export {
   type AvatarData,
   type AvatarDimensions,
@@ -218,7 +218,7 @@ export {
   buildAvatarDataElement,
   buildAvatarMetadataElement,
   parseAvatarMetadata,
-} from "./xmpp/plugins/AvatarPlugin"
+} from "./xmpp/plugins/AvatarPlugin.js"
 export {
   BlockingPlugin,
   type BlockingPluginOptions,
@@ -227,7 +227,7 @@ export {
   blockElement,
   blocklistQueryElement,
   unblockElement,
-} from "./xmpp/plugins/BlockingPlugin"
+} from "./xmpp/plugins/BlockingPlugin.js"
 export {
   type CarbonMessage,
   CarbonsPlugin,
@@ -237,7 +237,7 @@ export {
   parseCarbonMessage,
   privateCarbonHint,
   withCarbons,
-} from "./xmpp/plugins/CarbonsPlugin"
+} from "./xmpp/plugins/CarbonsPlugin.js"
 export {
   type ChatMarkerEvent,
   ChatMarkersPlugin,
@@ -252,7 +252,7 @@ export {
   parseDeliveryReceipt,
   receiptReceivedElement,
   receiptRequestElement,
-} from "./xmpp/plugins/ChatMarkersPlugin"
+} from "./xmpp/plugins/ChatMarkersPlugin.js"
 export {
   type ChatState,
   type ChatStateEvent,
@@ -260,14 +260,14 @@ export {
   type ChatStatesPluginOptions,
   chatStateElement,
   parseChatState,
-} from "./xmpp/plugins/ChatStatesPlugin"
+} from "./xmpp/plugins/ChatStatesPlugin.js"
 export {
   type ClientState,
   ClientStatePlugin,
   csiActiveElement,
   csiInactiveElement,
   type VisibilityDocument,
-} from "./xmpp/plugins/ClientStatePlugin"
+} from "./xmpp/plugins/ClientStatePlugin.js"
 export {
   HttpUploadPlugin,
   type HttpUploadPluginOptions,
@@ -279,7 +279,7 @@ export {
   type UploadFileOptions,
   type UploadServiceInfo,
   type UploadSlot,
-} from "./xmpp/plugins/HttpUploadPlugin"
+} from "./xmpp/plugins/HttpUploadPlugin.js"
 export {
   type ArchivedMessage,
   type MamQueryOptions,
@@ -288,7 +288,7 @@ export {
   parseMamResult,
   type QueryOptions,
   type QueryResult,
-} from "./xmpp/plugins/MessageArchiveManagementPlugin"
+} from "./xmpp/plugins/MessageArchiveManagementPlugin.js"
 export {
   buildMdsDisplayedElement,
   MDS_PUBLISH_OPTIONS,
@@ -297,22 +297,22 @@ export {
   MessageDisplayedSyncPlugin,
   type MessageDisplayedSyncPluginOptions,
   parseMdsDisplayedItem,
-} from "./xmpp/plugins/MessageDisplayedSyncPlugin"
+} from "./xmpp/plugins/MessageDisplayedSyncPlugin.js"
 export {
   type NicknameEvent,
   NicknamePlugin,
   type NicknamePluginOptions,
   nickElement,
   parseNick,
-} from "./xmpp/plugins/NicknamePlugin"
-export { PingPlugin, type PingPluginOptions, pingElement } from "./xmpp/plugins/PingPlugin"
+} from "./xmpp/plugins/NicknamePlugin.js"
+export { PingPlugin, type PingPluginOptions, pingElement } from "./xmpp/plugins/PingPlugin.js"
 export {
   type PresenceInfo,
   PresencePlugin,
   type PresenceShow,
   type PresenceType,
   parsePresence,
-} from "./xmpp/plugins/PresencePlugin"
+} from "./xmpp/plugins/PresencePlugin.js"
 export {
   type PubSubEvent,
   type PubSubEventType,
@@ -323,14 +323,14 @@ export {
   type PubSubPluginOptions,
   parsePubSubEvents,
   parsePubSubItem,
-} from "./xmpp/plugins/PubSubPlugin"
+} from "./xmpp/plugins/PubSubPlugin.js"
 export {
   buildSoftwareVersionElement,
   parseSoftwareVersion,
   type SoftwareVersion,
   SoftwareVersionPlugin,
   type SoftwareVersionPluginOptions,
-} from "./xmpp/plugins/SoftwareVersionPlugin"
+} from "./xmpp/plugins/SoftwareVersionPlugin.js"
 export {
   incrementHandledCount,
   parseSmEnabled,
@@ -342,7 +342,7 @@ export {
   StreamManagementPlugin,
   type StreamManagementPluginOptions,
   withStreamManagement,
-} from "./xmpp/plugins/StreamManagementPlugin"
+} from "./xmpp/plugins/StreamManagementPlugin.js"
 export {
   buildVCardElement,
   parseVCard,
@@ -352,7 +352,7 @@ export {
   VCardPlugin,
   type VCardPluginOptions,
   VCardTempPlugin,
-} from "./xmpp/plugins/VCardPlugin"
+} from "./xmpp/plugins/VCardPlugin.js"
 export {
   parseRosterItem,
   Roster,
@@ -361,8 +361,8 @@ export {
   RosterPlugin,
   type RosterPushItem,
   type RosterSubscription,
-} from "./xmpp/roster/RosterPlugin"
-export { rosterGet, rosterSet } from "./xmpp/roster/rosterStanzas"
+} from "./xmpp/roster/RosterPlugin.js"
+export { rosterGet, rosterSet } from "./xmpp/roster/rosterStanzas.js"
 export {
   capabilitiesStanzaPart,
   type IqStanzaAttrs,
@@ -371,7 +371,7 @@ export {
   iqStanza,
   presenceStanza,
   queryStanzaPart,
-} from "./xmpp/stanza"
+} from "./xmpp/stanza.js"
 export {
   ALT_CONNECTION_REL,
   type AltConnectionDiscoveryResult,
@@ -381,9 +381,9 @@ export {
   discoverWebSocketUrl,
   parseHostMetaJson,
   parseHostMetaXml,
-} from "./xmpp/stream/altConnections"
-export { extractChannelBindingTypes, featureDetection, hasFeature, isStreamFeatures } from "./xmpp/stream/featureDetection"
-export type { IqHandler, IqHandlerCriteria, StanzaFilter, XMPPPluginAPI } from "./xmpp/XMPP.api"
+} from "./xmpp/stream/altConnections.js"
+export { extractChannelBindingTypes, featureDetection, hasFeature, isStreamFeatures } from "./xmpp/stream/featureDetection.js"
+export type { IqHandler, IqHandlerCriteria, StanzaFilter, XMPPPluginAPI } from "./xmpp/XMPP.api.js"
 export {
   type ClientMessage,
   type ClientMessageSource,
@@ -392,8 +392,14 @@ export {
   XMPPClient,
   type XMPPClientOptions,
   type XMPPPlugin,
-} from "./xmpp/XMPPClient"
-export { type ConnectOptions, computeBackoffDelay, type ReconnectOptions, XMPPConnection, XMPPConnectionState } from "./xmpp/XMPPConnection"
+} from "./xmpp/XMPPClient.js"
+export {
+  type ConnectOptions,
+  computeBackoffDelay,
+  type ReconnectOptions,
+  XMPPConnection,
+  XMPPConnectionState,
+} from "./xmpp/XMPPConnection.js"
 export {
   BindError,
   type DefinedConditions,
@@ -403,4 +409,4 @@ export {
   SASLError,
   StanzaError,
   StreamError,
-} from "./xmpp/xmpp.errors"
+} from "./xmpp/xmpp.errors.js"

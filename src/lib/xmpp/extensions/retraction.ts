@@ -1,9 +1,9 @@
-import { createElement as h } from "../../xml/createElement"
-import { isElement } from "../../xml/parseXml"
-import type { XmlElement } from "../../xml/xmlElement"
-import { Namespaces } from "../namespaces"
-import { occupantIdElement, parseOccupantId } from "./occupantId"
-import { parseStanzaIds } from "./stanzaIds"
+import { createElement as h } from "../../xml/createElement.js"
+import { isElement } from "../../xml/parseXml.js"
+import type { XmlElement } from "../../xml/xmlElement.js"
+import { Namespaces } from "../namespaces.js"
+import { occupantIdElement, parseOccupantId } from "./occupantId.js"
+import { parseStanzaIds } from "./stanzaIds.js"
 
 // XEP-0424: Message Retraction — https://xmpp.org/extensions/xep-0424.html
 // XEP-0425: Moderated Message Retraction — https://xmpp.org/extensions/xep-0425.html

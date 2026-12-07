@@ -1,7 +1,7 @@
-import { createElement as h } from "../../xml/createElement"
-import type { XmlNode } from "../../xml/xmlElement"
-import { Namespaces } from "../namespaces"
-import { queryStanzaPart } from "../stanza"
+import { createElement as h } from "../../xml/createElement.js"
+import type { XmlNode } from "../../xml/xmlElement.js"
+import { Namespaces } from "../namespaces.js"
+import { queryStanzaPart } from "../stanza.js"
 
 const rosterQuery = (children?: XmlNode, ver?: string) =>
   queryStanzaPart({ xmlns: Namespaces.ROSTER, ...(ver !== undefined ? { ver } : {}) }, children)

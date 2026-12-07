@@ -1,4 +1,4 @@
-import { bytesToB64 } from "./b64"
+import { bytesToB64 } from "./b64.js"
 
 const utf8Encoder = new TextEncoder()
 

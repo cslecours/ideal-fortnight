@@ -1,9 +1,9 @@
-import type { XmlAttributes, XmlElement, XmlNode } from "../xml/xmlElement"
-import type { Sasl2Result } from "./auth/sasl2"
-import type { IqStanzaAttrs } from "./stanza"
-import type { featureDetection } from "./stream/featureDetection"
-import type { XMPPConnectionState } from "./XMPPConnection"
-import type { StreamError } from "./xmpp.errors"
+import type { XmlAttributes, XmlElement, XmlNode } from "../xml/xmlElement.js"
+import type { Sasl2Result } from "./auth/sasl2.js"
+import type { IqStanzaAttrs } from "./stanza.js"
+import type { featureDetection } from "./stream/featureDetection.js"
+import type { XMPPConnectionState } from "./XMPPConnection.js"
+import type { StreamError } from "./xmpp.errors.js"
 
 export interface StanzaFilter {
   tagName: string

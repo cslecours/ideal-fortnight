@@ -1,12 +1,12 @@
-import { createElement } from "../../xml/createElement"
-import { findChildElement, getChildElements } from "../../xml/parseXml"
-import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
-import { getBareJidFromJid } from "../jid"
-import { Namespaces } from "../namespaces"
-import { hasFeature } from "../stream/featureDetection"
-import type { XMPPPluginAPI } from "../XMPP.api"
-import { StanzaError } from "../xmpp.errors"
-import { rosterGet, rosterSet } from "./rosterStanzas"
+import { createElement } from "../../xml/createElement.js"
+import { findChildElement, getChildElements } from "../../xml/parseXml.js"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin.js"
+import { getBareJidFromJid } from "../jid.js"
+import { Namespaces } from "../namespaces.js"
+import { hasFeature } from "../stream/featureDetection.js"
+import type { XMPPPluginAPI } from "../XMPP.api.js"
+import { StanzaError } from "../xmpp.errors.js"
+import { rosterGet, rosterSet } from "./rosterStanzas.js"
 
 // RFC 6121 §2 (Managing the Roster) & §3 (Managing Presence Subscriptions)
 

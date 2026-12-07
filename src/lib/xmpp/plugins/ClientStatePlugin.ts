@@ -1,11 +1,11 @@
-import { createElement } from "../../xml/createElement"
-import type { XmlElement } from "../../xml/xmlElement"
-import { parseSasl2Feature } from "../auth/sasl2"
-import { BaseXMPPPlugin } from "../BasePlugin"
-import { Namespaces } from "../namespaces"
-import { hasFeature } from "../stream/featureDetection"
-import type { XMPPPluginAPI } from "../XMPP.api"
-import { XMPPConnectionState } from "../XMPPConnection"
+import { createElement } from "../../xml/createElement.js"
+import type { XmlElement } from "../../xml/xmlElement.js"
+import { parseSasl2Feature } from "../auth/sasl2.js"
+import { BaseXMPPPlugin } from "../BasePlugin.js"
+import { Namespaces } from "../namespaces.js"
+import { hasFeature } from "../stream/featureDetection.js"
+import type { XMPPPluginAPI } from "../XMPP.api.js"
+import { XMPPConnectionState } from "../XMPPConnection.js"
 
 // XEP-0352: Client State Indication — https://xmpp.org/extensions/xep-0352.html
 

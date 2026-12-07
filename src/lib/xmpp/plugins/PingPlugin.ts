@@ -1,11 +1,11 @@
-import { createElement } from "../../xml/createElement"
-import type { XmlElement } from "../../xml/xmlElement"
-import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
-import type { DiscoPlugin } from "../disco/DiscoPlugin"
-import { Namespaces } from "../namespaces"
-import type { XMPPPluginAPI } from "../XMPP.api"
-import { XMPPConnectionState } from "../XMPPConnection"
-import { StanzaError } from "../xmpp.errors"
+import { createElement } from "../../xml/createElement.js"
+import type { XmlElement } from "../../xml/xmlElement.js"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin.js"
+import type { DiscoPlugin } from "../disco/DiscoPlugin.js"
+import { Namespaces } from "../namespaces.js"
+import type { XMPPPluginAPI } from "../XMPP.api.js"
+import { XMPPConnectionState } from "../XMPPConnection.js"
+import { StanzaError } from "../xmpp.errors.js"
 
 // XEP-0199: XMPP Ping — https://xmpp.org/extensions/xep-0199.html
 

@@ -1,5 +1,5 @@
-import { createElement as h } from "../../xml/createElement"
-import { Namespaces } from "../namespaces"
+import { createElement as h } from "../../xml/createElement.js"
+import { Namespaces } from "../namespaces.js"
 
 export type MucSubSubscriptionType = "presence" | "messages" | "affiliations" | "subscribers" | "config" | "subject" | "system"
 export type RoomAffiliation = "owner" | "admin" | "member" | "outcast"

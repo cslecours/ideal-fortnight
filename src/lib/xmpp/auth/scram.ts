@@ -1,8 +1,8 @@
-import { b64ToBytes, bytesToB64, utf8ToB64 } from "../../crypto/b64"
-import { constantTimeEqual, digest, type HashAlgorithm, hmac, pbkdf2, randomBytes, toUtf8Bytes } from "../../crypto/crypto.ponyfill"
-import { compareOctets } from "../disco/caps/capabilities"
-import { SASLError } from "../xmpp.errors"
-import type { AuthData } from "./auth.models"
+import { b64ToBytes, bytesToB64, utf8ToB64 } from "../../crypto/b64.js"
+import { constantTimeEqual, digest, type HashAlgorithm, hmac, pbkdf2, randomBytes, toUtf8Bytes } from "../../crypto/crypto.ponyfill.js"
+import { compareOctets } from "../disco/caps/capabilities.js"
+import { SASLError } from "../xmpp.errors.js"
+import type { AuthData } from "./auth.models.js"
 
 export type ScramMechanism = "SCRAM-SHA-1" | "SCRAM-SHA-256"
 

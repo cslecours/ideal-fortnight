@@ -1,4 +1,4 @@
-import { getXmlParser } from "./shims"
+import { getXmlParser } from "./shims.js"
 
 let _parser: DOMParser | undefined
 function getDomParser(): DOMParser {

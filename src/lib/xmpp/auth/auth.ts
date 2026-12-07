@@ -1,12 +1,12 @@
-import { b64ToUtf8, utf8ToB64 } from "../../crypto/b64"
-import { isElement } from "../../xml/parseXml"
-import { Namespaces } from "../namespaces"
-import type { XMPPPluginAPI } from "../XMPP.api"
-import { SASLError } from "../xmpp.errors"
-import type { AuthData } from "./auth.models"
-import { anonymousAuthChallenge, plainAuthChallenge, SASL_MECHANISM_PREFERENCE, xOauth2Challenge } from "./sasl"
-import { createScramSession, type ScramDowngradeProtectionOptions, type ScramMechanism } from "./scram"
-import { authResponseStanza, authStanza } from "./xmlAuthMessages"
+import { b64ToUtf8, utf8ToB64 } from "../../crypto/b64.js"
+import { isElement } from "../../xml/parseXml.js"
+import { Namespaces } from "../namespaces.js"
+import type { XMPPPluginAPI } from "../XMPP.api.js"
+import { SASLError } from "../xmpp.errors.js"
+import type { AuthData } from "./auth.models.js"
+import { anonymousAuthChallenge, plainAuthChallenge, SASL_MECHANISM_PREFERENCE, xOauth2Challenge } from "./sasl.js"
+import { createScramSession, type ScramDowngradeProtectionOptions, type ScramMechanism } from "./scram.js"
+import { authResponseStanza, authStanza } from "./xmlAuthMessages.js"
 
 type SaslReply = { type: "success"; data?: string } | { type: "challenge"; data: string }
 

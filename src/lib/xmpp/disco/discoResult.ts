@@ -1,7 +1,7 @@
-import { findChildElement, getChildElements } from "../../xml/parseXml"
-import { parseDataForms } from "../extensions/dataForms"
-import { Namespaces } from "../namespaces"
-import { buildCapabilities, type CapabilityForm } from "./caps/capabilities"
+import { findChildElement, getChildElements } from "../../xml/parseXml.js"
+import { parseDataForms } from "../extensions/dataForms.js"
+import { Namespaces } from "../namespaces.js"
+import { buildCapabilities, type CapabilityForm } from "./caps/capabilities.js"
 
 function parseDiscoForms(element: Element): CapabilityForm[] {
   const forms: CapabilityForm[] = []

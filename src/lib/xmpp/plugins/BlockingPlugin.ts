@@ -1,12 +1,12 @@
-import { createElement } from "../../xml/createElement"
-import { findChildElement, isElement } from "../../xml/parseXml"
-import type { XmlElement } from "../../xml/xmlElement"
-import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
-import type { DiscoPlugin } from "../disco/DiscoPlugin"
-import { getBareJidFromJid } from "../jid"
-import { Namespaces } from "../namespaces"
-import type { XMPPPluginAPI } from "../XMPP.api"
-import { StanzaError } from "../xmpp.errors"
+import { createElement } from "../../xml/createElement.js"
+import { findChildElement, isElement } from "../../xml/parseXml.js"
+import type { XmlElement } from "../../xml/xmlElement.js"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin.js"
+import type { DiscoPlugin } from "../disco/DiscoPlugin.js"
+import { getBareJidFromJid } from "../jid.js"
+import { Namespaces } from "../namespaces.js"
+import type { XMPPPluginAPI } from "../XMPP.api.js"
+import { StanzaError } from "../xmpp.errors.js"
 
 // XEP-0191: Blocking Command — https://xmpp.org/extensions/xep-0191.html
 

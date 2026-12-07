@@ -1,11 +1,11 @@
-import { createElement as h } from "../../xml/createElement"
-import { isElement } from "../../xml/parseXml"
-import type { XmlElement } from "../../xml/xmlElement"
-import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
-import type { DiscoPlugin } from "../disco/DiscoPlugin"
-import { getBareJidFromJid } from "../jid"
-import { Namespaces } from "../namespaces"
-import type { PubSubPlugin } from "./PubSubPlugin"
+import { createElement as h } from "../../xml/createElement.js"
+import { isElement } from "../../xml/parseXml.js"
+import type { XmlElement } from "../../xml/xmlElement.js"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin.js"
+import type { DiscoPlugin } from "../disco/DiscoPlugin.js"
+import { getBareJidFromJid } from "../jid.js"
+import { Namespaces } from "../namespaces.js"
+import type { PubSubPlugin } from "./PubSubPlugin.js"
 
 // XEP-0172: User Nickname — https://xmpp.org/extensions/xep-0172.html
 

@@ -1,12 +1,12 @@
-import { createElement } from "../../xml/createElement"
-import { findChildElement, isElement } from "../../xml/parseXml"
-import type { XmlElement } from "../../xml/xmlElement"
-import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
-import type { DiscoPlugin } from "../disco/DiscoPlugin"
-import { noStoreHint } from "../extensions/hints"
-import { getBareJidFromJid } from "../jid"
-import { Namespaces } from "../namespaces"
-import type { XMPPPluginAPI } from "../XMPP.api"
+import { createElement } from "../../xml/createElement.js"
+import { findChildElement, isElement } from "../../xml/parseXml.js"
+import type { XmlElement } from "../../xml/xmlElement.js"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin.js"
+import type { DiscoPlugin } from "../disco/DiscoPlugin.js"
+import { noStoreHint } from "../extensions/hints.js"
+import { getBareJidFromJid } from "../jid.js"
+import { Namespaces } from "../namespaces.js"
+import type { XMPPPluginAPI } from "../XMPP.api.js"
 
 // XEP-0085: Chat State Notifications — https://xmpp.org/extensions/xep-0085.html
 

@@ -1,11 +1,11 @@
-import { createElement } from "../../xml/createElement"
-import { isElement } from "../../xml/parseXml"
-import type { XmlElement } from "../../xml/xmlElement"
-import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
-import { parseJid } from "../jid"
-import { Namespaces } from "../namespaces"
-import type { XMPPPluginAPI } from "../XMPP.api"
-import { XMPPConnectionState } from "../XMPPConnection"
+import { createElement } from "../../xml/createElement.js"
+import { isElement } from "../../xml/parseXml.js"
+import type { XmlElement } from "../../xml/xmlElement.js"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin.js"
+import { parseJid } from "../jid.js"
+import { Namespaces } from "../namespaces.js"
+import type { XMPPPluginAPI } from "../XMPP.api.js"
+import { XMPPConnectionState } from "../XMPPConnection.js"
 
 // RFC 6121 §4: Exchanging Presence Information
 

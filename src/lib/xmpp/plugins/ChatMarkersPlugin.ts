@@ -1,11 +1,11 @@
-import { createElement as h } from "../../xml/createElement"
-import { isElement } from "../../xml/parseXml"
-import type { XmlElement } from "../../xml/xmlElement"
-import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
-import type { DiscoPlugin } from "../disco/DiscoPlugin"
-import { storeHint } from "../extensions/hints"
-import { Namespaces } from "../namespaces"
-import type { XMPPPluginAPI } from "../XMPP.api"
+import { createElement as h } from "../../xml/createElement.js"
+import { isElement } from "../../xml/parseXml.js"
+import type { XmlElement } from "../../xml/xmlElement.js"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin.js"
+import type { DiscoPlugin } from "../disco/DiscoPlugin.js"
+import { storeHint } from "../extensions/hints.js"
+import { Namespaces } from "../namespaces.js"
+import type { XMPPPluginAPI } from "../XMPP.api.js"
 
 // XEP-0333: Displayed Markers (Chat Markers) — https://xmpp.org/extensions/xep-0333.html
 // XEP-0184: Message Delivery Receipts — https://xmpp.org/extensions/xep-0184.html

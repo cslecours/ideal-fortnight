@@ -1,5 +1,5 @@
-import { findChildElement, getChildElements } from "../xml/parseXml"
-import { Namespaces } from "./namespaces"
+import { findChildElement, getChildElements } from "../xml/parseXml.js"
+import { Namespaces } from "./namespaces.js"
 
 /**
  * https://xmpp.org/rfcs/rfc3920.html#stanzas-error

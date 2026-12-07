@@ -1,4 +1,4 @@
-import type { OmemoDeviceInfo } from "./omemoElements"
+import type { OmemoDeviceInfo } from "./omemoElements.js"
 
 export type OmemoTrustState = "undecided" | "trusted" | "verified" | "untrusted"
 

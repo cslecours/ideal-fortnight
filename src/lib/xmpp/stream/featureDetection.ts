@@ -1,5 +1,5 @@
-import { isElement } from "../../xml/parseXml"
-import { Namespaces } from "../namespaces"
+import { isElement } from "../../xml/parseXml.js"
+import { Namespaces } from "../namespaces.js"
 
 export function isStreamFeatures(element: Element) {
   return element.tagName === "stream:features" || (element.tagName === "features" && element.getAttribute("xmlns") === Namespaces.STREAM)

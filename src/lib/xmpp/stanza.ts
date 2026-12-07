@@ -1,7 +1,7 @@
-import { createElement as h } from "../xml/createElement"
-import type { XmlAttributes, XmlNode } from "../xml/xmlElement"
-import { Namespaces } from "./namespaces"
-import type { DefinedConditions, ErrorType } from "./xmpp.errors"
+import { createElement as h } from "../xml/createElement.js"
+import type { XmlAttributes, XmlNode } from "../xml/xmlElement.js"
+import { Namespaces } from "./namespaces.js"
+import type { DefinedConditions, ErrorType } from "./xmpp.errors.js"
 
 export type IqStanzaAttrs = { id?: string; to?: string; from?: string }
 export function iqStanza(type: "set" | "get" | "result" | "error", attrs: IqStanzaAttrs, children?: XmlNode) {

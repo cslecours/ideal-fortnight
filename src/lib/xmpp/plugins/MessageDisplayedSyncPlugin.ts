@@ -1,12 +1,12 @@
-import { createElement as h } from "../../xml/createElement"
-import { findChildElement } from "../../xml/parseXml"
-import type { XmlElement } from "../../xml/xmlElement"
-import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
-import type { DiscoPlugin } from "../disco/DiscoPlugin"
-import { stanzaIdElement } from "../extensions/stanzaIds"
-import { getBareJidFromJid } from "../jid"
-import { Namespaces } from "../namespaces"
-import type { PubSubFormValues, PubSubItem, PubSubPlugin } from "./PubSubPlugin"
+import { createElement as h } from "../../xml/createElement.js"
+import { findChildElement } from "../../xml/parseXml.js"
+import type { XmlElement } from "../../xml/xmlElement.js"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin.js"
+import type { DiscoPlugin } from "../disco/DiscoPlugin.js"
+import { stanzaIdElement } from "../extensions/stanzaIds.js"
+import { getBareJidFromJid } from "../jid.js"
+import { Namespaces } from "../namespaces.js"
+import type { PubSubFormValues, PubSubItem, PubSubPlugin } from "./PubSubPlugin.js"
 
 // XEP-0490: Message Displayed Synchronization — https://xmpp.org/extensions/xep-0490.html
 

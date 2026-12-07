@@ -1,5 +1,5 @@
-import { getXmlDocument, getXmlSerializer } from "./shims"
-import type { XmlNode } from "./xmlElement"
+import { getXmlDocument, getXmlSerializer } from "./shims.js"
+import type { XmlNode } from "./xmlElement.js"
 
 const XMLNS_NS = "http://www.w3.org/2000/xmlns/"
 

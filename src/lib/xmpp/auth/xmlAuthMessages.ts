@@ -1,6 +1,6 @@
-import { createElement as h } from "../../xml/createElement"
-import type { XmlNode } from "../../xml/xmlElement"
-import { Namespaces } from "../namespaces"
+import { createElement as h } from "../../xml/createElement.js"
+import type { XmlNode } from "../../xml/xmlElement.js"
+import { Namespaces } from "../namespaces.js"
 
 export function openStanza(to: string) {
   return h("open", { xmlns: Namespaces.FRAMING, to, version: "1.0", "xml:lang": "en" })

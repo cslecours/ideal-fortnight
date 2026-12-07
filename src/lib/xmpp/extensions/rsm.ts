@@ -1,7 +1,7 @@
-import { createElement as h } from "../../xml/createElement"
-import { findChildElement, getChildText } from "../../xml/parseXml"
-import type { XmlElement } from "../../xml/xmlElement"
-import { Namespaces } from "../namespaces"
+import { createElement as h } from "../../xml/createElement.js"
+import { findChildElement, getChildText } from "../../xml/parseXml.js"
+import type { XmlElement } from "../../xml/xmlElement.js"
+import { Namespaces } from "../namespaces.js"
 
 // XEP-0059: Result Set Management — https://xmpp.org/extensions/xep-0059.html
 

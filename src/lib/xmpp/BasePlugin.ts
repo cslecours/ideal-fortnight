@@ -1,5 +1,5 @@
-import { ListenerSet, type Unsubscribe } from "../events/ListenerSet"
-import type { DiscoPlugin } from "./disco/DiscoPlugin"
+import { ListenerSet, type Unsubscribe } from "../events/ListenerSet.js"
+import type { DiscoPlugin } from "./disco/DiscoPlugin.js"
 
 export { ListenerSet, type Unsubscribe }
 

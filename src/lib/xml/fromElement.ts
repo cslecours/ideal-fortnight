@@ -1,4 +1,4 @@
-import { isElement, isTextNode } from "./parseXml"
+import { isElement, isTextNode } from "./parseXml.js"
 
 export function fromElement<T>(element: Element, includeTagName = true): T & BasicReturnType {
   return fromElementToObject(element, includeTagName) as T & BasicReturnType

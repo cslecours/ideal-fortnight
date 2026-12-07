@@ -1,4 +1,4 @@
-import { b64ToBytes, bytesToB64 } from "../../crypto/b64"
+import { b64ToBytes, bytesToB64 } from "../../crypto/b64.js"
 import type {
   OmemoKeyPair,
   OmemoPreKeyRecord,
@@ -6,8 +6,8 @@ import type {
   OmemoSignedPreKeyRecord,
   OmemoStore,
   OmemoTrustState,
-} from "./OmemoStore"
-import type { OmemoDeviceInfo } from "./omemoElements"
+} from "./OmemoStore.js"
+import type { OmemoDeviceInfo } from "./omemoElements.js"
 
 interface SerializedKeyPair {
   publicKey: string

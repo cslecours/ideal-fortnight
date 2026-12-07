@@ -1,5 +1,5 @@
-import { utf8ToB64 } from "../../crypto/b64"
-import type { AuthData } from "./auth.models"
+import { utf8ToB64 } from "../../crypto/b64.js"
+import type { AuthData } from "./auth.models.js"
 
 export const SASL_MECHANISM_PREFERENCE = ["SCRAM-SHA-256", "SCRAM-SHA-1", "PLAIN", "X-OAUTH2"] as const
 

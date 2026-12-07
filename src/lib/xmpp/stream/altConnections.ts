@@ -1,5 +1,5 @@
-import { isElement, parseXml } from "../../xml/parseXml"
-import { getDomain } from "../jid"
+import { isElement, parseXml } from "../../xml/parseXml.js"
+import { getDomain } from "../jid.js"
 
 // XEP-0156: Discovering Alternative XMPP Connection Methods — https://xmpp.org/extensions/xep-0156.html
 

@@ -1,10 +1,10 @@
-import { createElement as h } from "../../xml/createElement"
-import { findChildElement, getChildText } from "../../xml/parseXml"
-import type { XmlElement } from "../../xml/xmlElement"
-import { BaseXMPPPlugin } from "../BasePlugin"
-import type { DiscoPlugin } from "../disco/DiscoPlugin"
-import { Namespaces } from "../namespaces"
-import type { XMPPPluginAPI } from "../XMPP.api"
+import { createElement as h } from "../../xml/createElement.js"
+import { findChildElement, getChildText } from "../../xml/parseXml.js"
+import type { XmlElement } from "../../xml/xmlElement.js"
+import { BaseXMPPPlugin } from "../BasePlugin.js"
+import type { DiscoPlugin } from "../disco/DiscoPlugin.js"
+import { Namespaces } from "../namespaces.js"
+import type { XMPPPluginAPI } from "../XMPP.api.js"
 
 // XEP-0092: Software Version — https://xmpp.org/extensions/xep-0092.html
 

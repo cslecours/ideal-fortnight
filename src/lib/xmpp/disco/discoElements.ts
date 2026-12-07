@@ -1,8 +1,8 @@
-import { createElement as h } from "../../xml/createElement"
-import type { XmlElement } from "../../xml/xmlElement"
-import { buildDataForm } from "../extensions/dataForms"
-import { Namespaces } from "../namespaces"
-import type { Capabilities } from "./caps/capabilities"
+import { createElement as h } from "../../xml/createElement.js"
+import type { XmlElement } from "../../xml/xmlElement.js"
+import { buildDataForm } from "../extensions/dataForms.js"
+import { Namespaces } from "../namespaces.js"
+import type { Capabilities } from "./caps/capabilities.js"
 
 export interface DiscoItem {
   jid: string

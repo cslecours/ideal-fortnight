@@ -1,8 +1,8 @@
-import { createElement as h } from "../../xml/createElement"
-import { isElement } from "../../xml/parseXml"
-import type { XmlElement } from "../../xml/xmlElement"
-import { Namespaces } from "../namespaces"
-import { buildDelay, type DelayInfo, parseDelay } from "./delay"
+import { createElement as h } from "../../xml/createElement.js"
+import { isElement } from "../../xml/parseXml.js"
+import type { XmlElement } from "../../xml/xmlElement.js"
+import { Namespaces } from "../namespaces.js"
+import { buildDelay, type DelayInfo, parseDelay } from "./delay.js"
 
 // XEP-0297: Stanza Forwarding — https://xmpp.org/extensions/xep-0297.html
 

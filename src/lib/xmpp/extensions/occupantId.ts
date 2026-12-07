@@ -1,7 +1,7 @@
-import { createElement as h } from "../../xml/createElement"
-import { isElement } from "../../xml/parseXml"
-import type { XmlElement } from "../../xml/xmlElement"
-import { Namespaces } from "../namespaces"
+import { createElement as h } from "../../xml/createElement.js"
+import { isElement } from "../../xml/parseXml.js"
+import type { XmlElement } from "../../xml/xmlElement.js"
+import { Namespaces } from "../namespaces.js"
 
 // XEP-0421: Anonymous unique occupant identifiers for MUCs — https://xmpp.org/extensions/xep-0421.html
 

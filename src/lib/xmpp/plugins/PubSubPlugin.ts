@@ -1,12 +1,12 @@
-import { createElement as h } from "../../xml/createElement"
-import { findChildElement, getChildElements, isElement } from "../../xml/parseXml"
-import type { XmlElement } from "../../xml/xmlElement"
-import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
-import type { DiscoPlugin } from "../disco/DiscoPlugin"
-import { buildSubmitForm } from "../extensions/dataForms"
-import { getBareJidFromJid } from "../jid"
-import { Namespaces } from "../namespaces"
-import type { XMPPPluginAPI } from "../XMPP.api"
+import { createElement as h } from "../../xml/createElement.js"
+import { findChildElement, getChildElements, isElement } from "../../xml/parseXml.js"
+import type { XmlElement } from "../../xml/xmlElement.js"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin.js"
+import type { DiscoPlugin } from "../disco/DiscoPlugin.js"
+import { buildSubmitForm } from "../extensions/dataForms.js"
+import { getBareJidFromJid } from "../jid.js"
+import { Namespaces } from "../namespaces.js"
+import type { XMPPPluginAPI } from "../XMPP.api.js"
 
 // XEP-0060: Publish-Subscribe — https://xmpp.org/extensions/xep-0060.html
 // XEP-0163: Personal Eventing Protocol (PEP) — https://xmpp.org/extensions/xep-0163.html

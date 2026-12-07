@@ -1,10 +1,10 @@
-import { fromElement } from "../../xml/fromElement"
-import { findChildElement, getChildElements, getChildText } from "../../xml/parseXml"
-import { BaseXMPPPlugin, ListenerSet, type Unsubscribe } from "../BasePlugin"
-import { getBareJidFromJid, getResourceFromJid } from "../jid"
-import { Namespaces } from "../namespaces"
-import type { XMPPPluginAPI } from "../XMPP.api"
-import { getRoomsSubscriptions, type MucSubSubscriptionType, subscribeToRoom, unsubscribeFromRoom } from "./queries"
+import { fromElement } from "../../xml/fromElement.js"
+import { findChildElement, getChildElements, getChildText } from "../../xml/parseXml.js"
+import { BaseXMPPPlugin, ListenerSet, type Unsubscribe } from "../BasePlugin.js"
+import { getBareJidFromJid, getResourceFromJid } from "../jid.js"
+import { Namespaces } from "../namespaces.js"
+import type { XMPPPluginAPI } from "../XMPP.api.js"
+import { getRoomsSubscriptions, type MucSubSubscriptionType, subscribeToRoom, unsubscribeFromRoom } from "./queries.js"
 
 const MUCSUB_NODE_PREFIX = `${Namespaces.MUCSUB_NODES}:`
 

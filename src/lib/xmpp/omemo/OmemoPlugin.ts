@@ -1,18 +1,18 @@
-import { createElement as h } from "../../xml/createElement"
-import { findChildElement } from "../../xml/parseXml"
-import type { XmlElement, XmlNode } from "../../xml/xmlElement"
-import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
-import type { DiscoPlugin } from "../disco/DiscoPlugin"
-import { EME_NAMESPACES, emeElement } from "../extensions/eme"
-import { storeHint } from "../extensions/hints"
-import { originIdElement } from "../extensions/stanzaIds"
-import { getBareJidFromJid } from "../jid"
-import { Namespaces } from "../namespaces"
-import { parseCarbonMessage } from "../plugins/CarbonsPlugin"
-import type { PubSubPlugin } from "../plugins/PubSubPlugin"
-import type { XMPPPluginAPI } from "../XMPP.api"
-import { decryptOmemoPayload, encryptOmemoPayload, type OmemoCryptoEngine, WebCryptoOmemoEngine } from "./OmemoCrypto"
-import { InMemoryOmemoStore, type OmemoStore, type OmemoTrustState } from "./OmemoStore"
+import { createElement as h } from "../../xml/createElement.js"
+import { findChildElement } from "../../xml/parseXml.js"
+import type { XmlElement, XmlNode } from "../../xml/xmlElement.js"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin.js"
+import type { DiscoPlugin } from "../disco/DiscoPlugin.js"
+import { EME_NAMESPACES, emeElement } from "../extensions/eme.js"
+import { storeHint } from "../extensions/hints.js"
+import { originIdElement } from "../extensions/stanzaIds.js"
+import { getBareJidFromJid } from "../jid.js"
+import { Namespaces } from "../namespaces.js"
+import { parseCarbonMessage } from "../plugins/CarbonsPlugin.js"
+import type { PubSubPlugin } from "../plugins/PubSubPlugin.js"
+import type { XMPPPluginAPI } from "../XMPP.api.js"
+import { decryptOmemoPayload, encryptOmemoPayload, type OmemoCryptoEngine, WebCryptoOmemoEngine } from "./OmemoCrypto.js"
+import { InMemoryOmemoStore, type OmemoStore, type OmemoTrustState } from "./OmemoStore.js"
 import {
   buildBundleElement,
   buildDeviceListElement,
@@ -26,7 +26,7 @@ import {
   parseEncryptedElement,
   parseSceEnvelope,
   type SceEnvelope,
-} from "./omemoElements"
+} from "./omemoElements.js"
 
 // XEP-0384: OMEMO Encryption (urn:xmpp:omemo:2) — https://xmpp.org/extensions/xep-0384.html
 

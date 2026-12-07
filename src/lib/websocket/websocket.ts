@@ -1,5 +1,5 @@
-import { ListenerSet, type Unsubscribe } from "../events/ListenerSet"
-import { ConnectionStatus } from "./websocket.models"
+import { ListenerSet, type Unsubscribe } from "../events/ListenerSet.js"
+import { ConnectionStatus } from "./websocket.models.js"
 
 export interface WebsocketOptions {
   /** Log raw WebSocket frames and lifecycle events to the console (default: false). */

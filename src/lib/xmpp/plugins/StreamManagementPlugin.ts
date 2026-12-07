@@ -1,11 +1,11 @@
-import { createElement } from "../../xml/createElement"
-import { isElement } from "../../xml/parseXml"
-import type { XmlElement } from "../../xml/xmlElement"
-import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
-import { Namespaces } from "../namespaces"
-import type { XMPPPluginAPI } from "../XMPP.api"
-import { XMPPConnectionState } from "../XMPPConnection"
-import { type DefinedConditions, StanzaError } from "../xmpp.errors"
+import { createElement } from "../../xml/createElement.js"
+import { isElement } from "../../xml/parseXml.js"
+import type { XmlElement } from "../../xml/xmlElement.js"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin.js"
+import { Namespaces } from "../namespaces.js"
+import type { XMPPPluginAPI } from "../XMPP.api.js"
+import { XMPPConnectionState } from "../XMPPConnection.js"
+import { type DefinedConditions, StanzaError } from "../xmpp.errors.js"
 
 /** @deprecated Use `Namespaces.SM` directly. */
 export const SM_NAMESPACE = Namespaces.SM

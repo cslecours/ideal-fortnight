@@ -1,7 +1,7 @@
-import { createElement as h } from "../../xml/createElement"
-import { isElement } from "../../xml/parseXml"
-import type { XmlElement } from "../../xml/xmlElement"
-import { Namespaces } from "../namespaces"
+import { createElement as h } from "../../xml/createElement.js"
+import { isElement } from "../../xml/parseXml.js"
+import type { XmlElement } from "../../xml/xmlElement.js"
+import { Namespaces } from "../namespaces.js"
 
 // XEP-0461: Message Replies — https://xmpp.org/extensions/xep-0461.html
 // XEP-0428: Fallback Indication — https://xmpp.org/extensions/xep-0428.html

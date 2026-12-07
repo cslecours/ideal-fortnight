@@ -1,11 +1,11 @@
-import { toArrayBufferBytes } from "../../crypto/crypto.ponyfill"
-import { createElement as h } from "../../xml/createElement"
-import { isElement } from "../../xml/parseXml"
-import type { XmlElement } from "../../xml/xmlElement"
-import { BaseXMPPPlugin } from "../BasePlugin"
-import type { DiscoPlugin } from "../disco/DiscoPlugin"
-import { Namespaces } from "../namespaces"
-import type { XMPPPluginAPI } from "../XMPP.api"
+import { toArrayBufferBytes } from "../../crypto/crypto.ponyfill.js"
+import { createElement as h } from "../../xml/createElement.js"
+import { isElement } from "../../xml/parseXml.js"
+import type { XmlElement } from "../../xml/xmlElement.js"
+import { BaseXMPPPlugin } from "../BasePlugin.js"
+import type { DiscoPlugin } from "../disco/DiscoPlugin.js"
+import { Namespaces } from "../namespaces.js"
+import type { XMPPPluginAPI } from "../XMPP.api.js"
 
 // XEP-0363: HTTP File Upload — https://xmpp.org/extensions/xep-0363.html
 // XEP-0066: Out of Band Data — https://xmpp.org/extensions/xep-0066.html

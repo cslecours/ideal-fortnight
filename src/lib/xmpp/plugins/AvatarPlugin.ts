@@ -1,13 +1,13 @@
-import { b64ToBytes, bytesToB64 } from "../../crypto/b64"
-import { sha1Hex, toArrayBufferBytes } from "../../crypto/crypto.ponyfill"
-import { createElement as h } from "../../xml/createElement"
-import { isElement } from "../../xml/parseXml"
-import type { XmlElement } from "../../xml/xmlElement"
-import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
-import type { DiscoPlugin } from "../disco/DiscoPlugin"
-import { getBareJidFromJid } from "../jid"
-import { Namespaces } from "../namespaces"
-import type { PubSubPlugin } from "./PubSubPlugin"
+import { b64ToBytes, bytesToB64 } from "../../crypto/b64.js"
+import { sha1Hex, toArrayBufferBytes } from "../../crypto/crypto.ponyfill.js"
+import { createElement as h } from "../../xml/createElement.js"
+import { isElement } from "../../xml/parseXml.js"
+import type { XmlElement } from "../../xml/xmlElement.js"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin.js"
+import type { DiscoPlugin } from "../disco/DiscoPlugin.js"
+import { getBareJidFromJid } from "../jid.js"
+import { Namespaces } from "../namespaces.js"
+import type { PubSubPlugin } from "./PubSubPlugin.js"
 
 // XEP-0084: User Avatar — https://xmpp.org/extensions/xep-0084.html
 

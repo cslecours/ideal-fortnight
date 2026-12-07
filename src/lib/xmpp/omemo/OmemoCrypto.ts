@@ -1,6 +1,14 @@
-import { concatBytes, constantTimeEqual, getCrypto, hmac, randomBytes, toArrayBufferBytes, toUtf8Bytes } from "../../crypto/crypto.ponyfill"
-import type { OmemoKeyPair, OmemoPreKeyRecord, OmemoSignedPreKeyRecord, OmemoStore } from "./OmemoStore"
-import type { OmemoBundle } from "./omemoElements"
+import {
+  concatBytes,
+  constantTimeEqual,
+  getCrypto,
+  hmac,
+  randomBytes,
+  toArrayBufferBytes,
+  toUtf8Bytes,
+} from "../../crypto/crypto.ponyfill.js"
+import type { OmemoKeyPair, OmemoPreKeyRecord, OmemoSignedPreKeyRecord, OmemoStore } from "./OmemoStore.js"
+import type { OmemoBundle } from "./omemoElements.js"
 
 // XEP-0384 §4.3 OMEMO 2 Payload Encryption (HKDF-SHA-256 + AES-256-CBC + HMAC-SHA-256)
 // + Pluggable OmemoCryptoEngine interface & built-in WebCrypto (X25519 / Ed25519 / AES-GCM) engine.

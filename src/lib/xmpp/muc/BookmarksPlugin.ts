@@ -1,12 +1,12 @@
-import { createElement as h } from "../../xml/createElement"
-import { isElement } from "../../xml/parseXml"
-import type { XmlElement } from "../../xml/xmlElement"
-import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin"
-import type { DiscoPlugin } from "../disco/DiscoPlugin"
-import { getBareJidFromJid, getNodeFromJid } from "../jid"
-import { Namespaces } from "../namespaces"
-import type { PubSubFormValues, PubSubItem, PubSubPlugin } from "../plugins/PubSubPlugin"
-import type { MucPlugin, MucRoomState } from "./MucPlugin"
+import { createElement as h } from "../../xml/createElement.js"
+import { isElement } from "../../xml/parseXml.js"
+import type { XmlElement } from "../../xml/xmlElement.js"
+import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin.js"
+import type { DiscoPlugin } from "../disco/DiscoPlugin.js"
+import { getBareJidFromJid, getNodeFromJid } from "../jid.js"
+import { Namespaces } from "../namespaces.js"
+import type { PubSubFormValues, PubSubItem, PubSubPlugin } from "../plugins/PubSubPlugin.js"
+import type { MucPlugin, MucRoomState } from "./MucPlugin.js"
 
 // XEP-0402: PEP Native Bookmarks — https://xmpp.org/extensions/xep-0402.html
 

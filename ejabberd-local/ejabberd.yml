@@ -67,6 +67,8 @@ listen:
       /captcha: ejabberd_captcha
       /upload: mod_http_upload
       /ws: ejabberd_http_ws
+      /.well-known/host-meta: mod_host_meta
+      /.well-known/host-meta.json: mod_host_meta
   -
     port: 5280
     ip: "::"
@@ -94,7 +96,9 @@ s2s_use_starttls: optional
 
 acl:
   admin:
-    user: "admin@ideal-fortnight.example"
+    user:
+      - "admin@ideal-fortnight.example"
+      - "alice@ideal-fortnight.example"
   local:
     user_regexp: ""
   loopback:
@@ -181,6 +185,9 @@ modules:
   mod_configure: {}
   mod_disco: {}
   mod_fail2ban: {}
+  mod_host_meta:
+    bosh_service_url: "https://@HOST@:5443/bosh"
+    websocket_url: "wss://@HOST@:5443/ws"
   mod_http_api: {}
   mod_http_upload:
     put_url: https://@HOST@:5443/upload
@@ -209,7 +216,6 @@ modules:
     default_room_options:
       mam: true
   mod_muc_admin: {}
-  mod_muc_occupantid: {}
   mod_offline:
     access_max_user_messages: max_user_offline_messages
   mod_ping: {}
@@ -224,18 +230,22 @@ modules:
       - flat
       - pep
     force_node_config:
-      ## Avoid buggy clients to make their bookmarks public
+      ## Avoid buggy clients to make their bookmarks or MDS read state public
       storage:bookmarks:
         access_model: whitelist
+      urn:xmpp:bookmarks:1:
+        access_model: whitelist
+        persist_items: true
+        max_items: max
+      urn:xmpp:mds:displayed:0:
+        access_model: whitelist
+        persist_items: true
+        max_items: max
   mod_push: {}
   mod_push_keepalive: {}
   mod_register:
-    ## Only accept registration requests from the "trusted"
-    ## network (see access_rules section above).
-    ## Think twice before enabling registration from any
-    ## address. See the Jabber SPAM Manifesto for details:
-    ## https://github.com/ge0rg/jabber-spam-fighting-manifesto
-    ip_access: trusted_network
+    ## Allow local container/host browser traffic for XEP-0077 testing
+    ip_access: all
   mod_roster:
     versioning: true
   mod_s2s_bidi: {}

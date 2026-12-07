@@ -6,7 +6,7 @@ This document tracks the current implementation baseline of **Ideal Fortnight** 
 
 ## Current Baseline (Phases 1–4 Complete)
 
-The library builds cleanly as an ES module (`dist/index.js` + `dist/index.d.ts`) via `npm run build`, passes strict TypeScript checks across library, testjig, unit tests, and E2E suite (`npm run typecheck`), passes strict Biome checks with **0 errors and 0 warnings** (`npm run lint`), and passes **46 unit test suites / 200 tests** (`npm test`).
+The library builds cleanly as an ES module (`dist/index.js` + `dist/index.d.ts`) via `npm run build`, passes strict TypeScript checks across library, testjig, unit tests, and E2E suite (`npm run typecheck`), passes strict Biome checks with **0 errors and 0 warnings** (`npm run lint`), and passes **47 unit test suites / 202 tests** (`npm test`).
 
 ### Implemented & Verified
 
@@ -43,6 +43,7 @@ The library builds cleanly as an ES module (`dist/index.js` + `dist/index.d.ts`)
 | **XEP-0319** | Last User Interaction in Presence | `idleElement`, `parseIdle`, `PresencePlugin` `idleSince` send/parse + Disco feature |
 | **XEP-0334** | Message Processing Hints | `noStoreHint`, `noCopyHint`, `noPermanentStoreHint`, `storeHint`, `parseHints` |
 | **XEP-0352** | Client State Indication | `ClientStatePlugin` (`setActive`, `setInactive`, `bindDocumentVisibility`) |
+| **XEP-0357** | Push Notifications | `PushNotificationsPlugin` (`isSupported`, `enable` with `publish-options`, `disable`, `parsePushNotification`) |
 | **XEP-0359** | Unique & Stable Stanza IDs | `originIdElement`, `stanzaIdElement`, `parseStanzaIds`, `getTrustedStanzaId` |
 | **XEP-0363 / 0066 / 0446 / 0447 / 0448** | HTTP Upload, OOB, SFS & ESFS | `HttpUploadPlugin` (upload slot + PUT, `oobElement`/`parseOob`) + XEP-0446/0447/0448/0300 (`fileMetadataElement`, `fileSharingElement`, `parseFileSharing`, `computeFileHash`, WebCrypto AES-GCM `encryptFileForEsfs`/`decryptEsfsFile`) |
 | **XEP-0380 / 0384 / 0420** | OMEMO 2 E2EE, EME & SCE | `OmemoPlugin`, `InMemoryOmemoStore`, `SerializedOmemoStore`, `createNodeFileOmemoStore`, `IndexedDbOmemoStore`, `WebCryptoOmemoEngine`, `emeElement`/`parseEme`, SCE envelopes |

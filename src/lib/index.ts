@@ -374,6 +374,16 @@ export {
   parsePubSubItem,
 } from "./xmpp/plugins/PubSubPlugin.js"
 export {
+  disablePushElement,
+  enablePushElement,
+  type PushNotificationSummary,
+  PushNotificationsPlugin,
+  type PushNotificationsPluginOptions,
+  type PushPublishOptions,
+  type PushRegistration,
+  parsePushNotification,
+} from "./xmpp/plugins/PushNotificationsPlugin.js"
+export {
   buildRegistrationQuery,
   parseRegistrationQuery,
   type RegistrationFields,

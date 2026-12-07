@@ -70,6 +70,8 @@ export const Namespaces = {
   COMMANDS: "http://jabber.org/protocol/commands",
   REGISTER: "jabber:iq:register",
   IDLE: "urn:xmpp:idle:1",
+  PUSH: "urn:xmpp:push:0",
+  PUSH_SUMMARY: "urn:xmpp:push:summary",
   STYLING: "urn:xmpp:styling:0",
   HTTP_UPLOAD: "urn:xmpp:http:upload:0",
   OOB: "jabber:x:oob",

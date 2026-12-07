@@ -1,7 +1,10 @@
 {
-  "name": "ideal-fortnight",
+  "name": "@cslecours/xmpp-ws",
   "version": "1.0.0",
   "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
   "description": "JavaScript/TypeScript XMPP over WebSocket (RFC 7395) client library.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -36,7 +39,8 @@
     "url": "https://github.com/cslecours/ideal-fortnight/issues"
   },
   "scripts": {
-    "build": "vite build && tsc -p tsconfig.build.json",
+    "build": "vite build && tsc -p tsconfig.build.json && node scripts/fix-dts-extensions.mjs",
+    "prepublishOnly": "npm run lint && npm run typecheck && npm test && npm run build",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.build.json --noEmit",
     "start": "vite",
     "test": "vitest run",

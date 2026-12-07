@@ -40,15 +40,27 @@ export function parseMessageCorrection(message: Element): MessageCorrection | un
 }
 
 /**
- * Validate XEP-0308 §4 sender authorization rule:
+ * Validate XEP-0308 §4 sender authorization rule (with optional XEP-0421 occupant-id support):
  * - For 1:1 chats, bare JIDs MUST match.
- * - For MUC groupchats, full occupant JIDs (`room@service/nick`) MUST match.
+ * - For MUC groupchats:
+ *   - If both `originalOccupantId` and `correctionOccupantId` are provided, they MUST match
+ *     (and the bare room JID MUST match), allowing corrections across nick changes per XEP-0421 §5.
+ *   - Otherwise, full occupant JIDs (`room@service/nick`) MUST match.
  */
-export function isValidCorrectionSender(originalFrom: string, correctionFrom: string, options: { isGroupchat?: boolean } = {}): boolean {
+export function isValidCorrectionSender(
+  originalFrom: string,
+  correctionFrom: string,
+  options: { isGroupchat?: boolean; originalOccupantId?: string; correctionOccupantId?: string } = {}
+): boolean {
   if (!originalFrom || !correctionFrom) {
     return false
   }
   if (options.isGroupchat) {
+    if (options.originalOccupantId && options.correctionOccupantId) {
+      return (
+        getBareJidFromJid(originalFrom) === getBareJidFromJid(correctionFrom) && options.originalOccupantId === options.correctionOccupantId
+      )
+    }
     return originalFrom === correctionFrom
   }
   return getBareJidFromJid(originalFrom) === getBareJidFromJid(correctionFrom)

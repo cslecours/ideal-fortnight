@@ -1,6 +1,15 @@
-# Ideal Fortnight
+# @cslecours/xmpp-ws
 
-Ideal Fortnight is a TypeScript XMPP over WebSocket ([RFC 7395](https://datatracker.ietf.org/doc/html/rfc7395)) client library for browsers and Node.js. It provides a high-level `XMPPClient` facade, a low-level `XMPPConnection` transport, and modular plugins covering core XMPP, modern compliance XEPs, SASL 2 / Bind 2 / FAST, and OMEMO 2 end-to-end encryption.
+`@cslecours/xmpp-ws` (Ideal Fortnight) is a TypeScript XMPP over WebSocket ([RFC 7395](https://datatracker.ietf.org/doc/html/rfc7395)) client library for browsers and Node.js. It provides a high-level `XMPPClient` facade, a low-level `XMPPConnection` transport, and modular plugins covering core XMPP, modern compliance XEPs, SASL 2 / Bind 2 / FAST, and OMEMO 2 end-to-end encryption.
+
+## Installation
+
+```sh
+npm install @cslecours/xmpp-ws
+```
+
+- **Browsers:** Uses native `WebSocket`, `DOMParser`, `XMLSerializer`, and Web Crypto APIs with zero runtime dependencies.
+- **Node.js (`>= 22.12.0`):** Uses built-in `WebSocket` and `node:crypto`, and installs `@xmldom/xmldom` automatically as an optional dependency for XML parsing/serialization.
 
 ## Quick Start
 
@@ -11,7 +20,7 @@ import {
   RosterPlugin,
   StreamManagementPlugin,
   XMPPClient,
-} from "ideal-fortnight"
+} from "@cslecours/xmpp-ws"
 
 const client = new XMPPClient()
 const sm = client.register("sm", new StreamManagementPlugin(client.connection))
@@ -52,7 +61,7 @@ See [src/lib/xmpp/README.md](src/lib/xmpp/README.md) for detailed plugin and ext
 - [Git](https://git-scm.com/)
 - [Node.js](https://nodejs.org/) `>= 22.12.0` (managed via [Volta](https://volta.sh/), [fnm](https://github.com/Schniz/fnm), or similar)
 
-### Installation
+### Setup
 
 ```sh
 git clone https://github.com/cslecours/ideal-fortnight.git

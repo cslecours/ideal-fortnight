@@ -88,6 +88,7 @@ export {
   parseMessageCorrection,
   replaceElement,
 } from "./xmpp/extensions/messageCorrection"
+export { occupantIdElement, parseOccupantId } from "./xmpp/extensions/occupantId"
 export { type MessageReactions, parseReactions, reactionsElement } from "./xmpp/extensions/reactions"
 export {
   type FallbackIndication,
@@ -99,7 +100,14 @@ export {
   replyElement,
   stripFallbackBody,
 } from "./xmpp/extensions/replies"
-export { type MessageRetraction, parseRetraction, retractElement } from "./xmpp/extensions/retraction"
+export {
+  type MessageModerationInfo,
+  type MessageRetraction,
+  moderatedRetractElement,
+  moderateMessageElement,
+  parseRetraction,
+  retractElement,
+} from "./xmpp/extensions/retraction"
 export { buildRsmSet, parseRsmSet, type RsmRequest, type RsmSet } from "./xmpp/extensions/rsm"
 export {
   getTrustedStanzaId,
@@ -120,15 +128,23 @@ export {
   parseBookmarkItem,
 } from "./xmpp/muc/BookmarksPlugin"
 export {
+  type DirectMucInvite,
+  type DirectMucInviteOptions,
+  directMucInviteElement,
   type MucAffiliation,
   type MucJoinOptions,
   type MucMessage,
+  type MucModerationEvent,
   type MucOccupant,
   type MucOccupantEvent,
   MucPlugin,
   type MucPluginOptions,
   type MucRole,
   type MucRoomState,
+  type MucSelfPingOptions,
+  type MucSelfPingResult,
+  type MucSelfPingStatus,
+  parseDirectMucInvite,
 } from "./xmpp/muc/MucPlugin"
 export {
   type MucSubEvent,
@@ -273,6 +289,22 @@ export {
   type QueryOptions,
   type QueryResult,
 } from "./xmpp/plugins/MessageArchiveManagementPlugin"
+export {
+  buildMdsDisplayedElement,
+  MDS_PUBLISH_OPTIONS,
+  type MdsChangeEvent,
+  type MdsDisplayedEntry,
+  MessageDisplayedSyncPlugin,
+  type MessageDisplayedSyncPluginOptions,
+  parseMdsDisplayedItem,
+} from "./xmpp/plugins/MessageDisplayedSyncPlugin"
+export {
+  type NicknameEvent,
+  NicknamePlugin,
+  type NicknamePluginOptions,
+  nickElement,
+  parseNick,
+} from "./xmpp/plugins/NicknamePlugin"
 export { PingPlugin, type PingPluginOptions, pingElement } from "./xmpp/plugins/PingPlugin"
 export {
   type PresenceInfo,

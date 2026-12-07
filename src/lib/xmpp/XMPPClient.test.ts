@@ -223,4 +223,30 @@ describe("XMPPClient", () => {
     await client.dispose()
     expect(disposed).toHaveBeenCalledTimes(1)
   })
+
+  it("extracts XEP-0421 occupantId on inbound MUC groupchat messages", async () => {
+    const ws = new FakeWebsocket()
+    const conn = new XMPPConnection(ws as unknown as Websocket)
+    conn.jid = "alice@example.com/web"
+    const client = new XMPPClient({ connection: conn })
+
+    const received: ClientMessage[] = []
+    client.onMessage((msg) => received.push(msg))
+
+    ws.receive(
+      '<message xmlns="jabber:client" type="groupchat" from="room@conference.example.com/bob" id="m-occ">' +
+        '<body>Hello MUC</body><occupant-id xmlns="urn:xmpp:occupant-id:0" id="occ-abc"/></message>'
+    )
+
+    expect(received).toHaveLength(1)
+    expect(received[0]).toMatchObject({
+      source: "muc",
+      roomJid: "room@conference.example.com",
+      nick: "bob",
+      occupantId: "occ-abc",
+      body: "Hello MUC",
+    })
+
+    await client.dispose()
+  })
 })

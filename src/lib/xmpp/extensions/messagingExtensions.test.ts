@@ -4,11 +4,12 @@ import { render } from "../../xml/render"
 import { Namespaces } from "../namespaces"
 import { noCopyHint, noPermanentStoreHint, noStoreHint, parseHints, storeHint } from "./hints"
 import { isValidCorrectionSender, parseMessageCorrection, replaceElement } from "./messageCorrection"
+import { occupantIdElement, parseOccupantId } from "./occupantId"
 import { parseReactions, reactionsElement } from "./reactions"
 import { fallbackElement, parseFallbacks, parseReply, replyElement, stripFallbackBody } from "./replies"
-import { parseRetraction, retractElement } from "./retraction"
+import { moderatedRetractElement, moderateMessageElement, parseRetraction, retractElement } from "./retraction"
 
-describe("Modern Messaging Extensions (XEP-0334, 0308, 0444, 0461/0428, 0424)", () => {
+describe("Modern Messaging Extensions (XEP-0334, 0308, 0444, 0461/0428, 0421, 0424/0425)", () => {
   it("builds and parses XEP-0334 Message Processing Hints", () => {
     expect(render(noStoreHint())).toBe('<no-store xmlns="urn:xmpp:hints"/>')
     expect(render(noCopyHint())).toBe('<no-copy xmlns="urn:xmpp:hints"/>')
@@ -108,5 +109,97 @@ describe("Modern Messaging Extensions (XEP-0334, 0308, 0444, 0461/0428, 0424)", 
     expect(parsedTombstone?.id).toBe("msg-99")
     expect(parsedTombstone?.isTombstone).toBe(true)
     expect(parsedTombstone?.stamp?.toISOString()).toBe("2026-06-01T10:00:00.000Z")
+  })
+
+  it("builds and parses XEP-0421 Occupant IDs and validates groupchat corrections across nick changes", () => {
+    expect(render(occupantIdElement("occ-hash-1"))).toBe('<occupant-id xmlns="urn:xmpp:occupant-id:0" id="occ-hash-1"/>')
+
+    const msg = parseXml(
+      '<message xmlns="jabber:client" from="room@conf.example/new-nick" type="groupchat"><body>Fixed</body><occupant-id xmlns="urn:xmpp:occupant-id:0" id="occ-hash-1"/></message>'
+    )
+    expect(parseOccupantId(msg)).toBe("occ-hash-1")
+
+    // Same occupant ID in same room validates correction even after nick change
+    expect(
+      isValidCorrectionSender("room@conf.example/old-nick", "room@conf.example/new-nick", {
+        isGroupchat: true,
+        originalOccupantId: "occ-hash-1",
+        correctionOccupantId: "occ-hash-1",
+      })
+    ).toBe(true)
+
+    // Different occupant ID fails even if same nick (e.g. nick reused by another user)
+    expect(
+      isValidCorrectionSender("room@conf.example/alice", "room@conf.example/alice", {
+        isGroupchat: true,
+        originalOccupantId: "occ-hash-1",
+        correctionOccupantId: "occ-hash-2",
+      })
+    ).toBe(false)
+
+    // Different room fails even with matching occupant ID
+    expect(
+      isValidCorrectionSender("room-a@conf.example/alice", "room-b@conf.example/alice", {
+        isGroupchat: true,
+        originalOccupantId: "occ-hash-1",
+        correctionOccupantId: "occ-hash-1",
+      })
+    ).toBe(false)
+  })
+
+  it("builds and parses XEP-0425 Moderated Message Retractions (IQ request, live broadcast, and MAM tombstone)", () => {
+    expect(render(moderateMessageElement("stanza-1", "Off-topic spam"))).toBe(
+      '<moderate xmlns="urn:xmpp:message-moderate:1" id="stanza-1"><retract xmlns="urn:xmpp:message-retract:1"/><reason>Off-topic spam</reason></moderate>'
+    )
+
+    expect(
+      render(
+        moderatedRetractElement("stanza-1", {
+          by: "room@conf.example/mod",
+          occupantId: "mod-occ-1",
+          reason: "Spam",
+        })
+      )
+    ).toBe(
+      '<retract xmlns="urn:xmpp:message-retract:1" id="stanza-1"><moderated xmlns="urn:xmpp:message-moderate:1" by="room@conf.example/mod"><occupant-id xmlns="urn:xmpp:occupant-id:0" id="mod-occ-1"/></moderated><reason>Spam</reason></retract>'
+    )
+
+    const liveBroadcast = parseXml(
+      `<message xmlns="jabber:client" type="groupchat" from="room@conf.example">
+        <retract xmlns="urn:xmpp:message-retract:1" id="stanza-1">
+          <moderated xmlns="urn:xmpp:message-moderate:1" by="room@conf.example/mod">
+            <occupant-id xmlns="urn:xmpp:occupant-id:0" id="mod-occ-1"/>
+          </moderated>
+          <reason>Spam</reason>
+        </retract>
+      </message>`
+    )
+    expect(parseRetraction(liveBroadcast)).toEqual({
+      id: "stanza-1",
+      from: "room@conf.example",
+      isTombstone: false,
+      moderated: { by: "room@conf.example/mod", occupantId: "mod-occ-1" },
+      reason: "Spam",
+    })
+
+    // In-place MAM tombstone where <retracted/> omits `id` and relies on <stanza-id/>
+    const mamTombstone = parseXml(
+      `<message xmlns="jabber:client" type="groupchat" from="room@conf.example/troll">
+        <stanza-id xmlns="urn:xmpp:sid:0" by="room@conf.example" id="stanza-2"/>
+        <retracted xmlns="urn:xmpp:message-retract:1" stamp="2026-06-01T12:00:00.000Z">
+          <moderated xmlns="urn:xmpp:message-moderate:1" by="room@conf.example/mod"/>
+          <reason>Removed</reason>
+        </retracted>
+      </message>`
+    )
+    const parsed = parseRetraction(mamTombstone)
+    expect(parsed).toMatchObject({
+      id: "stanza-2",
+      from: "room@conf.example/troll",
+      isTombstone: true,
+      moderated: { by: "room@conf.example/mod" },
+      reason: "Removed",
+    })
+    expect(parsed?.stamp?.toISOString()).toBe("2026-06-01T12:00:00.000Z")
   })
 })

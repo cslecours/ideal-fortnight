@@ -3,9 +3,12 @@ import { FakeWebsocket } from "../../../test/FakeWebsocket"
 import type { Websocket } from "../../websocket/websocket"
 import { createElement } from "../../xml/createElement"
 import { parseXml } from "../../xml/parseXml"
+import { render } from "../../xml/render"
+import { DiscoPlugin } from "../disco/DiscoPlugin"
+import { Namespaces } from "../namespaces"
 import { XMPPConnection } from "../XMPPConnection"
 import { StanzaError } from "../xmpp.errors"
-import { MucPlugin } from "./MucPlugin"
+import { directMucInviteElement, MucPlugin, parseDirectMucInvite } from "./MucPlugin"
 
 describe("MucPlugin (XEP-0045)", () => {
   it("joins a room with password & history, tracks occupants/roles/affiliations, and leaves cleanly", async () => {
@@ -205,6 +208,237 @@ describe("MucPlugin (XEP-0045)", () => {
     expect(destroyReq.getElementsByTagName("destroy").item(0)?.getAttribute("jid")).toBe("new@conference.example.com")
     ws.receive(`<iq xmlns="jabber:client" type="result" id="${destroyReq.getAttribute("id")}"/>`)
     await destroyPromise
+
+    muc.dispose()
+  })
+
+  it("tracks XEP-0421 occupant IDs on presence and groupchat messages and supports findOccupantById", async () => {
+    const ws = new FakeWebsocket()
+    const conn = new XMPPConnection(ws as unknown as Websocket)
+    conn.jid = "alice@example.com/web"
+    const muc = new MucPlugin(conn)
+
+    const onMessage = vi.fn()
+    muc.onMessage(onMessage)
+
+    const joinPromise = muc.joinRoom("anon@conference.example.com", "alice")
+    ws.receive(
+      `<presence xmlns="jabber:client" from="anon@conference.example.com/bob">
+        <x xmlns="http://jabber.org/protocol/muc#user"><item affiliation="none" role="participant"/></x>
+        <occupant-id xmlns="urn:xmpp:occupant-id:0" id="bob-stable-id"/>
+      </presence>`
+    )
+    ws.receive(
+      `<presence xmlns="jabber:client" from="anon@conference.example.com/alice">
+        <x xmlns="http://jabber.org/protocol/muc#user"><item affiliation="member" role="participant"/><status code="110"/></x>
+        <occupant-id xmlns="urn:xmpp:occupant-id:0" id="alice-stable-id"/>
+      </presence>`
+    )
+    const room = await joinPromise
+    expect(room.supportsOccupantId).toBe(true)
+    expect(room.occupants.get("bob")?.occupantId).toBe("bob-stable-id")
+    expect(muc.findOccupantById("anon@conference.example.com", "bob-stable-id")?.nick).toBe("bob")
+
+    ws.receive(
+      `<message xmlns="jabber:client" from="anon@conference.example.com/bob" id="m1" type="groupchat">
+        <body>Anonymous hello</body>
+        <occupant-id xmlns="urn:xmpp:occupant-id:0" id="bob-stable-id"/>
+      </message>`
+    )
+    expect(onMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        roomJid: "anon@conference.example.com",
+        nick: "bob",
+        occupantId: "bob-stable-id",
+        body: "Anonymous hello",
+      })
+    )
+
+    muc.dispose()
+  })
+
+  it("supports XEP-0425 moderated message retraction and rejects spoofed participant broadcasts", async () => {
+    const ws = new FakeWebsocket()
+    const conn = new XMPPConnection(ws as unknown as Websocket)
+    conn.jid = "mod@example.com/web"
+    const muc = new MucPlugin(conn)
+
+    const onModerated = vi.fn()
+    muc.onMessageModerated(onModerated)
+
+    // Moderator sends IQ set to room
+    const modPromise = muc.moderateMessage("dev@conference.example.com", "stanza-42", "Spam link")
+    const req = parseXml(ws.sent[0])
+    expect(req.tagName).toBe("iq")
+    expect(req.getAttribute("type")).toBe("set")
+    expect(req.getAttribute("to")).toBe("dev@conference.example.com")
+    expect(ws.sent[0]).toContain('<moderate xmlns="urn:xmpp:message-moderate:1" id="stanza-42">')
+    expect(ws.sent[0]).toContain('<retract xmlns="urn:xmpp:message-retract:1"/>')
+    expect(ws.sent[0]).toContain("<reason>Spam link</reason>")
+    ws.receive(`<iq xmlns="jabber:client" type="result" id="${req.getAttribute("id")}"/>`)
+    await modPromise
+
+    // Spoofed moderation broadcast from a participant occupant JID MUST be ignored
+    ws.receive(
+      `<message xmlns="jabber:client" type="groupchat" from="dev@conference.example.com/troll">
+        <retract xmlns="urn:xmpp:message-retract:1" id="stanza-42">
+          <moderated xmlns="urn:xmpp:message-moderate:1" by="dev@conference.example.com/mod"/>
+        </retract>
+      </message>`
+    )
+    expect(onModerated).not.toHaveBeenCalled()
+
+    // Legitimate broadcast from bare room JID emits event
+    ws.receive(
+      `<message xmlns="jabber:client" type="groupchat" from="dev@conference.example.com">
+        <retract xmlns="urn:xmpp:message-retract:1" id="stanza-42">
+          <moderated xmlns="urn:xmpp:message-moderate:1" by="dev@conference.example.com/mod">
+            <occupant-id xmlns="urn:xmpp:occupant-id:0" id="mod-id"/>
+          </moderated>
+          <reason>Spam link</reason>
+        </retract>
+      </message>`
+    )
+    expect(onModerated).toHaveBeenCalledTimes(1)
+    expect(onModerated.mock.calls[0][0]).toMatchObject({
+      roomJid: "dev@conference.example.com",
+      messageId: "stanza-42",
+      moderated: { by: "dev@conference.example.com/mod", occupantId: "mod-id" },
+      reason: "Spam link",
+      isTombstone: false,
+    })
+
+    muc.dispose()
+  })
+
+  it("supports XEP-0249 Direct MUC Invitations (build, parse, send, receive, and Disco feature)", async () => {
+    expect(
+      render(
+        directMucInviteElement("dev@conference.example.com", {
+          password: "secret",
+          reason: "Join us!",
+          continue: true,
+          thread: "t-1",
+        })
+      )
+    ).toBe(
+      '<x xmlns="jabber:x:conference" jid="dev@conference.example.com" password="secret" reason="Join us!" continue="true" thread="t-1"/>'
+    )
+
+    const parsed = parseDirectMucInvite(
+      parseXml(
+        '<message xmlns="jabber:client" from="bob@example.com/phone"><x xmlns="jabber:x:conference" jid="dev@conference.example.com" password="p4ss" reason="Come in" continue="true" thread="t-1"/></message>'
+      )
+    )
+    expect(parsed).toMatchObject({
+      from: "bob@example.com/phone",
+      roomJid: "dev@conference.example.com",
+      password: "p4ss",
+      reason: "Come in",
+      continue: true,
+      thread: "t-1",
+    })
+
+    const ws = new FakeWebsocket()
+    const conn = new XMPPConnection(ws as unknown as Websocket)
+    const disco = new DiscoPlugin(conn, { attachCapsToPresence: false })
+    const muc = new MucPlugin(conn, { disco })
+
+    await disco.ready
+    expect(disco.getOwnCapabilities().features).toContain(Namespaces.CONFERENCE)
+
+    const onInvite = vi.fn()
+    muc.onDirectInvite(onInvite)
+
+    muc.sendDirectInvite("dev@conference.example.com", "carol@example.com", {
+      password: "secret",
+      reason: "Welcome",
+    })
+    expect(ws.sent[0]).toContain('to="carol@example.com"')
+    expect(ws.sent[0]).toContain('xmlns="jabber:x:conference"')
+    expect(ws.sent[0]).toContain('jid="dev@conference.example.com"')
+
+    ws.receive(
+      '<message xmlns="jabber:client" from="bob@example.com/phone"><x xmlns="jabber:x:conference" jid="ops@conference.example.com" reason="Incident"/></message>'
+    )
+    expect(onInvite).toHaveBeenCalledTimes(1)
+    expect(onInvite.mock.calls[0][0]).toMatchObject({
+      from: "bob@example.com/phone",
+      roomJid: "ops@conference.example.com",
+      reason: "Incident",
+    })
+
+    muc.dispose()
+    disco.dispose()
+  })
+
+  it("supports XEP-0410 MUC Self-Ping status classification and automatic rejoin", async () => {
+    const ws = new FakeWebsocket()
+    const conn = new XMPPConnection(ws as unknown as Websocket)
+    conn.jid = "alice@example.com/web"
+    let clock = 1_000
+    const muc = new MucPlugin(conn, { now: () => clock })
+
+    const joinPromise = muc.joinRoom("dev@conference.example.com", "alice")
+    ws.receive(
+      '<presence xmlns="jabber:client" from="dev@conference.example.com/alice"><x xmlns="http://jabber.org/protocol/muc#user"><item affiliation="member" role="participant"/><status code="110"/></x></presence>'
+    )
+    await joinPromise
+    ws.sent.length = 0
+
+    // 1. Normal IQ result -> joined
+    const ping1 = muc.selfPing("dev@conference.example.com")
+    const req1 = parseXml(ws.sent[0])
+    expect(req1.getAttribute("to")).toBe("dev@conference.example.com/alice")
+    expect(ws.sent[0]).toContain('<ping xmlns="urn:xmpp:ping"/>')
+    clock = 1_045
+    ws.receive(`<iq xmlns="jabber:client" type="result" from="dev@conference.example.com/alice" id="${req1.getAttribute("id")}"/>`)
+    expect(await ping1).toEqual({
+      roomJid: "dev@conference.example.com",
+      nick: "alice",
+      status: "joined",
+      rttMs: 45,
+    })
+
+    // 2. service-unavailable still proves joined (XEP-0410 §4.1)
+    const ping2 = muc.selfPing("dev@conference.example.com")
+    const req2 = parseXml(ws.sent[1])
+    ws.receive(
+      `<iq xmlns="jabber:client" type="error" from="dev@conference.example.com/alice" id="${req2.getAttribute("id")}"><error type="cancel"><service-unavailable xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/></error></iq>`
+    )
+    expect((await ping2).status).toBe("joined")
+
+    // 3. remote-server-timeout -> unreachable (room stays tracked as joined)
+    const ping3 = muc.selfPing("dev@conference.example.com")
+    const req3 = parseXml(ws.sent[2])
+    ws.receive(
+      `<iq xmlns="jabber:client" type="error" from="dev@conference.example.com/alice" id="${req3.getAttribute("id")}"><error type="wait"><remote-server-timeout xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/></error></iq>`
+    )
+    expect((await ping3).status).toBe("unreachable")
+    expect(muc.getRoom("dev@conference.example.com")?.joined).toBe(true)
+
+    // 4. not-acceptable with autoRejoin -> marks not-joined and rejoins automatically
+    const ping4 = muc.selfPing("dev@conference.example.com", { autoRejoin: true })
+    const req4 = parseXml(ws.sent[3])
+    ws.receive(
+      `<iq xmlns="jabber:client" type="error" from="dev@conference.example.com/alice" id="${req4.getAttribute("id")}"><error type="cancel"><not-acceptable xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/></error></iq>`
+    )
+
+    // Wait for joinRoom presence to be sent after the async IQ error rejection settles
+    await vi.waitFor(() => {
+      expect(ws.sent.length).toBeGreaterThanOrEqual(5)
+    })
+    const rejoinPresence = parseXml(ws.sent[4])
+    expect(rejoinPresence.tagName).toBe("presence")
+    expect(rejoinPresence.getAttribute("to")).toBe("dev@conference.example.com/alice")
+    ws.receive(
+      '<presence xmlns="jabber:client" from="dev@conference.example.com/alice"><x xmlns="http://jabber.org/protocol/muc#user"><item affiliation="member" role="participant"/><status code="110"/></x></presence>'
+    )
+
+    const res4 = await ping4
+    expect(res4.status).toBe("not-joined")
+    expect(res4.rejoined).toBe(true)
+    expect(muc.getRoom("dev@conference.example.com")?.joined).toBe(true)
 
     muc.dispose()
   })

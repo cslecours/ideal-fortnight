@@ -4,6 +4,7 @@ import { findChildElement, getChildText } from "../xml/parseXml"
 import type { XmlElement, XmlNode } from "../xml/xmlElement"
 import { DiscoPlugin, type DiscoPluginOptions } from "./disco/DiscoPlugin"
 import { type DelayInfo, parseDelay } from "./extensions/delay"
+import { parseOccupantId } from "./extensions/occupantId"
 import { getTrustedStanzaId, originIdElement, parseStanzaIds } from "./extensions/stanzaIds"
 import { getBareJidFromJid, getResourceFromJid } from "./jid"
 import { Namespaces } from "./namespaces"
@@ -31,6 +32,8 @@ export interface ClientMessage {
   type?: string
   roomJid?: string
   nick?: string
+  /** XEP-0421 anonymous unique occupant ID (present on groupchat messages when supported by the MUC). */
+  occupantId?: string
   body?: string
   subject?: string
   delay?: DelayInfo
@@ -418,6 +421,7 @@ export class XMPPClient {
       const roomJid = from ? getBareJidFromJid(from) : undefined
       const nick = from ? getResourceFromJid(from) : undefined
       const stanzaId = roomJid ? getTrustedStanzaId(el, roomJid) : undefined
+      const occupantId = parseOccupantId(el)
       return {
         source: "muc",
         id,
@@ -428,6 +432,7 @@ export class XMPPClient {
         type,
         roomJid,
         nick,
+        ...(occupantId !== undefined ? { occupantId } : {}),
         body,
         subject,
         ...(delay ? { delay } : {}),

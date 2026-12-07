@@ -7,7 +7,14 @@ import type { XmlElement } from "../../xml/xmlElement"
 import type { XMPPPluginAPI } from "../XMPP.api"
 import { XMPPConnection } from "../XMPPConnection"
 import { StanzaError } from "../xmpp.errors"
-import { buildVCardElement, parseVCard, VCardTempPlugin } from "./VCardPlugin"
+import {
+  buildVCardElement,
+  computeVCardPhotoHash,
+  parseVCard,
+  parseVCardAvatarUpdate,
+  VCardTempPlugin,
+  vcardUpdateElement,
+} from "./VCardPlugin"
 
 describe("XEP-0054 VCardTempPlugin", () => {
   it("parses <PHOTO> <TYPE> and <BINVAL> children separately along with standard vCard fields", async () => {
@@ -88,5 +95,24 @@ describe("XEP-0054 VCardTempPlugin", () => {
         '<error type="cancel"><not-allowed xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/></error></iq>'
     )
     await expect(setPromise).rejects.toBeInstanceOf(StanzaError)
+  })
+
+  it("supports XEP-0153 vCard-Based Avatar presence updates and SHA-1 photo hashing", async () => {
+    expect(render(vcardUpdateElement("abc123"))).toBe('<x xmlns="vcard-temp:x:update"><photo>abc123</photo></x>')
+    expect(render(vcardUpdateElement(null))).toBe('<x xmlns="vcard-temp:x:update"><photo/></x>')
+    expect(render(vcardUpdateElement())).toBe('<x xmlns="vcard-temp:x:update"/>')
+
+    expect(
+      parseVCardAvatarUpdate(
+        parseXml('<presence xmlns="jabber:client"><x xmlns="vcard-temp:x:update"><photo>ABC123</photo></x></presence>')
+      )
+    ).toEqual({ photoHash: "abc123" })
+    expect(
+      parseVCardAvatarUpdate(parseXml('<presence xmlns="jabber:client"><x xmlns="vcard-temp:x:update"><photo/></x></presence>'))
+    ).toEqual({ photoHash: null })
+    expect(parseVCardAvatarUpdate(parseXml('<presence xmlns="jabber:client"><x xmlns="vcard-temp:x:update"/></presence>'))).toEqual({})
+
+    // SHA-1 of "hello" (base64 "aGVsbG8=") is aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d
+    expect(await computeVCardPhotoHash({ type: "image/png", binval: "aGVsbG8=" })).toBe("aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d")
   })
 })

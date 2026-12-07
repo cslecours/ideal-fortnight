@@ -72,6 +72,26 @@ export {
 } from "./xmpp/extensions/dataForms.js"
 export { buildDelay, type DelayInfo, parseDelay } from "./xmpp/extensions/delay.js"
 export { EME_NAMESPACES, type ExplicitMessageEncryption, emeElement, parseEme } from "./xmpp/extensions/eme.js"
+export {
+  computeFileHash,
+  decryptEsfsFile,
+  type EncryptEsfsOptions,
+  type EncryptedEsfsResult,
+  type EncryptedFileSource,
+  type EsfsCipher,
+  encryptFileForEsfs,
+  type FileHash,
+  type FileMetadata,
+  type FileSharingAttachment,
+  type FileThumbnail,
+  fileHashElement,
+  fileMetadataElement,
+  fileSharingElement,
+  parseFileHashes,
+  parseFileMetadata,
+  parseFileSharing,
+  type XmppHashAlgo,
+} from "./xmpp/extensions/fileSharing.js"
 export { buildForwarded, type ForwardedStanza, parseForwarded } from "./xmpp/extensions/forwarding.js"
 export {
   hintElement,
@@ -88,6 +108,15 @@ export {
   parseMessageCorrection,
   replaceElement,
 } from "./xmpp/extensions/messageCorrection.js"
+export {
+  isUnstyledMessage,
+  parseInlineStyling,
+  parseMessageStyling,
+  type StylingBlock,
+  type StylingSpan,
+  stripMessageStyling,
+  unstyledElement,
+} from "./xmpp/extensions/messageStyling.js"
 export { occupantIdElement, parseOccupantId } from "./xmpp/extensions/occupantId.js"
 export { type MessageReactions, parseReactions, reactionsElement } from "./xmpp/extensions/reactions.js"
 export {
@@ -209,6 +238,23 @@ export {
   type SceEnvelope,
 } from "./xmpp/omemo/omemoElements.js"
 export {
+  type AdHocCommandAction,
+  type AdHocCommandActions,
+  type AdHocCommandHandler,
+  type AdHocCommandHandlerResult,
+  type AdHocCommandNote,
+  type AdHocCommandNoteType,
+  type AdHocCommandRequest,
+  type AdHocCommandResponse,
+  type AdHocCommandStatus,
+  type AdHocCommandStepAction,
+  AdHocCommandsPlugin,
+  type AdHocCommandsPluginOptions,
+  buildCommandElement,
+  buildCommandResultElement,
+  parseCommandResponse,
+} from "./xmpp/plugins/AdHocCommandsPlugin.js"
+export {
   type AvatarData,
   type AvatarDimensions,
   type AvatarInfo,
@@ -307,10 +353,13 @@ export {
 } from "./xmpp/plugins/NicknamePlugin.js"
 export { PingPlugin, type PingPluginOptions, pingElement } from "./xmpp/plugins/PingPlugin.js"
 export {
+  idleElement,
   type PresenceInfo,
   PresencePlugin,
+  type PresencePluginOptions,
   type PresenceShow,
   type PresenceType,
+  parseIdle,
   parsePresence,
 } from "./xmpp/plugins/PresencePlugin.js"
 export {
@@ -324,6 +373,14 @@ export {
   parsePubSubEvents,
   parsePubSubItem,
 } from "./xmpp/plugins/PubSubPlugin.js"
+export {
+  buildRegistrationQuery,
+  parseRegistrationQuery,
+  type RegistrationFields,
+  RegistrationPlugin,
+  type RegistrationPluginOptions,
+  type RegistrationRequirements,
+} from "./xmpp/plugins/RegistrationPlugin.js"
 export {
   buildSoftwareVersionElement,
   parseSoftwareVersion,
@@ -344,14 +401,27 @@ export {
   withStreamManagement,
 } from "./xmpp/plugins/StreamManagementPlugin.js"
 export {
+  buildVCard4Element,
+  parseVCard4,
+  type VCard4,
+  type VCard4Event,
+  type VCard4Name,
+  VCard4Plugin,
+  type VCard4PluginOptions,
+} from "./xmpp/plugins/VCard4Plugin.js"
+export {
   buildVCardElement,
+  computeVCardPhotoHash,
   parseVCard,
+  parseVCardAvatarUpdate,
   type VCard,
+  type VCardAvatarUpdate,
   type VCardName,
   type VCardPhoto,
   VCardPlugin,
   type VCardPluginOptions,
   VCardTempPlugin,
+  vcardUpdateElement,
 } from "./xmpp/plugins/VCardPlugin.js"
 export {
   parseRosterItem,

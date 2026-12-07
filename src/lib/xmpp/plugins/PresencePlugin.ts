@@ -1,13 +1,17 @@
 import { createElement } from "../../xml/createElement.js"
-import { isElement } from "../../xml/parseXml.js"
+import { findChildElement, isElement } from "../../xml/parseXml.js"
 import type { XmlElement } from "../../xml/xmlElement.js"
 import { BaseXMPPPlugin, ListenerSet } from "../BasePlugin.js"
+import type { DiscoPlugin } from "../disco/DiscoPlugin.js"
 import { parseJid } from "../jid.js"
 import { Namespaces } from "../namespaces.js"
 import type { XMPPPluginAPI } from "../XMPP.api.js"
 import { XMPPConnectionState } from "../XMPPConnection.js"
+import { parseVCardAvatarUpdate, vcardUpdateElement } from "./VCardPlugin.js"
 
 // RFC 6121 §4: Exchanging Presence Information
+// XEP-0319: Last User Interaction in Presence — https://xmpp.org/extensions/xep-0319.html
+// XEP-0153: vCard-Based Avatars — https://xmpp.org/extensions/xep-0153.html
 
 export type PresenceShow = "chat" | "away" | "dnd" | "xa"
 
@@ -21,7 +25,36 @@ export interface PresenceInfo {
   show?: PresenceShow
   status?: string
   priority?: number
+  /** XEP-0319 last user interaction timestamp (`<idle xmlns="urn:xmpp:idle:1" since="..."/>`). */
+  idleSince?: Date
+  /** XEP-0153 vCard avatar SHA-1 hash (`null` when empty `<photo/>` was advertised). */
+  vcardAvatarHash?: string | null
   raw: Element
+}
+
+export interface PresencePluginOptions {
+  /** Optional DiscoPlugin to advertise XEP-0319 (`urn:xmpp:idle:1`). */
+  disco?: DiscoPlugin
+}
+
+/** Build a XEP-0319 `<idle xmlns="urn:xmpp:idle:1" since="..."/>` element. */
+export function idleElement(since: Date | string): XmlElement {
+  const iso = since instanceof Date ? since.toISOString() : since
+  return createElement("idle", { xmlns: Namespaces.IDLE, since: iso })
+}
+
+/** Parse a XEP-0319 `<idle xmlns="urn:xmpp:idle:1" since="..."/>` timestamp from a `<presence>` stanza. */
+export function parseIdle(presence: Element): Date | undefined {
+  const idleEl =
+    presence.tagName === "idle" && presence.getAttribute("xmlns") === Namespaces.IDLE
+      ? presence
+      : findChildElement(presence, "idle", Namespaces.IDLE)
+  const since = idleEl?.getAttribute("since")
+  if (!since) {
+    return undefined
+  }
+  const date = new Date(since)
+  return Number.isNaN(date.getTime()) ? undefined : date
 }
 
 const VALID_SHOW = new Set<string>(["chat", "away", "dnd", "xa"])
@@ -57,6 +90,8 @@ export function parsePresence(element: Element): PresenceInfo | undefined {
   const priority = Number.isNaN(parsedPriority) ? undefined : parsedPriority
 
   const { bare, resource } = parseJid(from)
+  const idleSince = parseIdle(element)
+  const vcardAvatar = parseVCardAvatarUpdate(element)
 
   return {
     from,
@@ -66,6 +101,8 @@ export function parsePresence(element: Element): PresenceInfo | undefined {
     ...(show !== undefined ? { show } : {}),
     ...(status !== undefined ? { status } : {}),
     ...(priority !== undefined ? { priority } : {}),
+    ...(idleSince !== undefined ? { idleSince } : {}),
+    ...(vcardAvatar && vcardAvatar.photoHash !== undefined ? { vcardAvatarHash: vcardAvatar.photoHash } : {}),
     raw: element,
   }
 }
@@ -83,8 +120,12 @@ export class PresencePlugin extends BaseXMPPPlugin {
   private presenceListeners = new ListenerSet<[presence: PresenceInfo]>()
   private subscriptionListeners = new ListenerSet<[fromBareJid: string, status: string | undefined, presence: PresenceInfo]>()
 
-  constructor(private xmpp: XMPPPluginAPI) {
+  constructor(
+    private xmpp: XMPPPluginAPI,
+    options: PresencePluginOptions = {}
+  ) {
     super()
+    this.registerDiscoFeature(options.disco, Namespaces.IDLE)
     this.addCleanup(
       this.xmpp.on({ tagName: "presence", xmlns: Namespaces.CLIENT }, (el) => {
         const info = parsePresence(el)
@@ -125,8 +166,18 @@ export class PresencePlugin extends BaseXMPPPlugin {
     )
   }
 
-  /** Send available presence (RFC 6121 §4.2, omitting the 'type' attribute). */
-  setPresence(options: { show?: PresenceShow; status?: string; priority?: number; to?: string } = {}): void {
+  /** Send available presence (RFC 6121 §4.2, omitting the 'type' attribute), with optional XEP-0319 idle and XEP-0153 avatar hash. */
+  setPresence(
+    options: {
+      show?: PresenceShow
+      status?: string
+      priority?: number
+      to?: string
+      idleSince?: Date | string
+      vcardAvatarHash?: string | null
+      extraChildren?: XmlElement[]
+    } = {}
+  ): void {
     const children: XmlElement[] = []
     if (options.show) {
       children.push(createElement("show", {}, options.show))
@@ -136,6 +187,15 @@ export class PresencePlugin extends BaseXMPPPlugin {
     }
     if (options.priority !== undefined) {
       children.push(createElement("priority", {}, `${options.priority}`))
+    }
+    if (options.idleSince !== undefined) {
+      children.push(idleElement(options.idleSince))
+    }
+    if (options.vcardAvatarHash !== undefined) {
+      children.push(vcardUpdateElement(options.vcardAvatarHash))
+    }
+    if (options.extraChildren) {
+      children.push(...options.extraChildren)
     }
     this.xmpp.sendPresence(options.to ? { to: options.to } : undefined, children.length > 0 ? children : undefined)
   }

@@ -45,7 +45,7 @@ export function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
 
 export const ab2str = (arraybuffer: ArrayBuffer): string => bytesToB64(new Uint8Array(arraybuffer))
 
-export type HashAlgorithm = "SHA-1" | "SHA-256"
+export type HashAlgorithm = "SHA-1" | "SHA-256" | "SHA-512"
 
 export const sha1 = async (str: string) => {
   const webCrypto = await getCrypto()

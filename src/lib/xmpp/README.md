@@ -1,6 +1,6 @@
 # XMPP Module Guide
 
-All classes, helpers, and types below are exported from the package root (`@cslecours/xmpp-ws` / `src/lib/index.ts`). Every plugin extends `BaseXMPPPlugin` with idempotent `dispose()`; core plugins accept `XMPPPluginAPI` (implemented by `XMPPConnection`), while PEP plugins (`AvatarPlugin`, `BookmarksPlugin`, `MessageDisplayedSyncPlugin`, `NicknamePlugin`) build on `PubSubPlugin`.
+All classes, helpers, and types below are exported from the package root (`@cslecours/xmpp-ws` / `src/lib/index.ts`). Every plugin extends `BaseXMPPPlugin` with idempotent `dispose()`; core plugins accept `XMPPPluginAPI` (implemented by `XMPPConnection`), while PEP plugins (`AvatarPlugin`, `BookmarksPlugin`, `MessageDisplayedSyncPlugin`, `NicknamePlugin`, `VCard4Plugin`) build on `PubSubPlugin`.
 
 ## Authentication & Stream Setup
 
@@ -162,9 +162,9 @@ if (prevParams) {
 
 ## Additional Plugins & Extensions
 
-- **Liveness, Discovery & Hygiene:** `PingPlugin` (XEP-0199), `SoftwareVersionPlugin` (XEP-0092), `ClientStatePlugin` (XEP-0352), `BlockingPlugin` (XEP-0191)
+- **Liveness, Discovery & Hygiene:** `PingPlugin` (XEP-0199), `SoftwareVersionPlugin` (XEP-0092), `ClientStatePlugin` (XEP-0352), `BlockingPlugin` (XEP-0191), `PresencePlugin` (`idleElement` / `parseIdle`, XEP-0319), `AdHocCommandsPlugin` (XEP-0050), `RegistrationPlugin` (XEP-0077)
 - **Groupchat & Modern MUC:** `MucPlugin` (XEP-0045, XEP-0249 direct invites, XEP-0410 self-ping & auto-rejoin, XEP-0421 occupant IDs, XEP-0425 moderated retraction), `MucSubPlugin` (`urn:xmpp:mucsub:0` subscriptions & `parseMucSubEvents()`)
-- **Profiles & Files:** `AvatarPlugin` (XEP-0084), `NicknamePlugin` (XEP-0172), `VCardPlugin` (XEP-0054), `HttpUploadPlugin` (XEP-0363 + XEP-0066 OOB)
-- **Messaging UX:** `ChatStatesPlugin` (XEP-0085), `ChatMarkersPlugin` (XEP-0333 + XEP-0184), `MessageDisplayedSyncPlugin` (XEP-0490 MDS), Stanza IDs (`originIdElement`, `parseStanzaIds`, XEP-0359), Processing Hints (`noStoreHint`, `storeHint`, XEP-0334), Corrections (`replaceElement`, XEP-0308), Reactions (`reactionsElement`, XEP-0444), Replies & Fallbacks (`replyElement`, `fallbackElement`, XEP-0461 + XEP-0428), Retraction & Moderation (`retractElement`, `moderateMessageElement`, XEP-0424 + XEP-0425)
+- **Profiles & Files:** `AvatarPlugin` (XEP-0084), `NicknamePlugin` (XEP-0172), `VCard4Plugin` (XEP-0292), `VCardPlugin` (XEP-0054 + XEP-0153 vCard Avatars), `HttpUploadPlugin` (XEP-0363 + XEP-0066 OOB), Stateless & Encrypted File Sharing (`fileSharingElement`, `parseFileSharing`, `encryptFileForEsfs`, `decryptEsfsFile`, XEP-0446/0447/0448)
+- **Messaging UX:** `ChatStatesPlugin` (XEP-0085), `ChatMarkersPlugin` (XEP-0333 + XEP-0184), `MessageDisplayedSyncPlugin` (XEP-0490 MDS), Message Styling (`parseMessageStyling`, `stripMessageStyling`, `unstyledElement`, XEP-0393), Stanza IDs (`originIdElement`, `parseStanzaIds`, XEP-0359), Processing Hints (`noStoreHint`, `storeHint`, XEP-0334), Corrections (`replaceElement`, XEP-0308), Reactions (`reactionsElement`, XEP-0444), Replies & Fallbacks (`replyElement`, `fallbackElement`, XEP-0461 + XEP-0428), Retraction & Moderation (`retractElement`, `moderateMessageElement`, XEP-0424 + XEP-0425)
 - **End-to-End Encryption:** `OmemoPlugin` (XEP-0384 OMEMO 2 + XEP-0420 SCE + XEP-0380 EME) with `InMemoryOmemoStore`, `SerializedOmemoStore`, `createNodeFileOmemoStore()`, and `IndexedDbOmemoStore`
 - **References:** [RFC 6120](https://datatracker.ietf.org/doc/html/rfc6120), [RFC 6121](https://datatracker.ietf.org/doc/html/rfc6121), [RFC 7395](https://datatracker.ietf.org/doc/html/rfc7395), [XMPP Extensions](https://xmpp.org/extensions/)

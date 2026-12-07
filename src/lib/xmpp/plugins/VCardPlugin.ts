@@ -1,5 +1,7 @@
+import { b64ToBytes } from "../../crypto/b64.js"
+import { sha1Hex } from "../../crypto/crypto.ponyfill.js"
 import { createElement as h } from "../../xml/createElement.js"
-import { isElement } from "../../xml/parseXml.js"
+import { findChildElement, isElement } from "../../xml/parseXml.js"
 import type { XmlElement } from "../../xml/xmlElement.js"
 import { BaseXMPPPlugin } from "../BasePlugin.js"
 import type { DiscoPlugin } from "../disco/DiscoPlugin.js"
@@ -7,6 +9,7 @@ import { Namespaces } from "../namespaces.js"
 import type { XMPPPluginAPI } from "../XMPP.api.js"
 
 // XEP-0054: vcard-temp — https://xmpp.org/extensions/xep-0054.html
+// XEP-0153: vCard-Based Avatars — https://xmpp.org/extensions/xep-0153.html
 
 export interface VCardName {
   family?: string
@@ -141,6 +144,60 @@ export function buildVCardElement(vcard: VCard): XmlElement {
   }
 
   return h("vCard", { xmlns: Namespaces.VCARD_TEMP }, children.length > 0 ? children : undefined)
+}
+
+export interface VCardAvatarUpdate {
+  /**
+   * - Non-empty hex string: SHA-1 hash of the user's vCard `<PHOTO/>`.
+   * - `null`: User explicitly advertised an empty `<photo/>` (no avatar).
+   * - `undefined`: Presence contained `<x xmlns="vcard-temp:x:update"/>` without `<photo/>` (client not ready yet).
+   */
+  photoHash?: string | null
+}
+
+/**
+ * Build a XEP-0153 `<x xmlns="vcard-temp:x:update">` presence extension element:
+ * - Pass a SHA-1 hex string to advertise an avatar hash (`<photo>hash</photo>`).
+ * - Pass `null` or `""` to advertise no avatar (`<photo/>`).
+ * - Omit / pass `undefined` when not yet ready to advertise a hash (`<x xmlns="vcard-temp:x:update"/>`).
+ */
+export function vcardUpdateElement(photoHash?: string | null): XmlElement {
+  if (photoHash === undefined) {
+    return h("x", { xmlns: Namespaces.VCARD_UPDATE })
+  }
+  if (photoHash === null || photoHash === "") {
+    return h("x", { xmlns: Namespaces.VCARD_UPDATE }, h("photo"))
+  }
+  return h("x", { xmlns: Namespaces.VCARD_UPDATE }, h("photo", {}, photoHash))
+}
+
+/** Parse a XEP-0153 `<x xmlns="vcard-temp:x:update">` avatar update from a `<presence>` stanza. */
+export function parseVCardAvatarUpdate(presence: Element): VCardAvatarUpdate | undefined {
+  const xEl =
+    presence.tagName === "x" && presence.getAttribute("xmlns") === Namespaces.VCARD_UPDATE
+      ? presence
+      : findChildElement(presence, "x", Namespaces.VCARD_UPDATE)
+  if (!xEl) {
+    return undefined
+  }
+  const photoEl = Array.from(xEl.childNodes).find((n): n is Element => isElement(n) && n.tagName.toLowerCase() === "photo")
+  if (!photoEl) {
+    return {}
+  }
+  const hash = photoEl.textContent?.trim()
+  return { photoHash: hash ? hash.toLowerCase() : null }
+}
+
+/** Compute the XEP-0153 SHA-1 hex hash of a `VCardPhoto`'s `binval` Base64 data. */
+export async function computeVCardPhotoHash(photo: VCardPhoto): Promise<string | undefined> {
+  if (!photo.binval) {
+    return undefined
+  }
+  const cleanB64 = photo.binval.replace(/\s+/g, "")
+  if (!cleanB64) {
+    return undefined
+  }
+  return await sha1Hex(b64ToBytes(cleanB64))
 }
 
 export class VCardPlugin extends BaseXMPPPlugin {

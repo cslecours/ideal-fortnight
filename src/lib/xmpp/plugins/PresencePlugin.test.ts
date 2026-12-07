@@ -2,8 +2,11 @@ import { describe, expect, it, vi } from "vitest"
 import { FakeWebsocket } from "../../../test/FakeWebsocket"
 import type { Websocket } from "../../websocket/websocket"
 import { parseXml } from "../../xml/parseXml"
+import { render } from "../../xml/render"
+import { DiscoPlugin } from "../disco/DiscoPlugin"
+import { Namespaces } from "../namespaces"
 import { XMPPConnection } from "../XMPPConnection"
-import { PresencePlugin, parsePresence } from "./PresencePlugin"
+import { idleElement, PresencePlugin, parseIdle, parsePresence } from "./PresencePlugin"
 
 describe("PresencePlugin (RFC 6121 §4)", () => {
   it("parses available presence with show, status, priority, and resource", () => {
@@ -82,5 +85,42 @@ describe("PresencePlugin (RFC 6121 §4)", () => {
     expect(sentUnavail.getElementsByTagName("status").item(0)?.textContent).toBe("Bye")
 
     presence.dispose()
+  })
+
+  it("supports XEP-0319 Last User Interaction (<idle/>) and XEP-0153 vCard avatar hash in presence", async () => {
+    const since = new Date("2026-06-01T12:30:00.000Z")
+    expect(render(idleElement(since))).toBe('<idle xmlns="urn:xmpp:idle:1" since="2026-06-01T12:30:00.000Z"/>')
+
+    const parsedIdle = parseIdle(
+      parseXml(
+        '<presence xmlns="jabber:client" from="bob@example.com/phone"><idle xmlns="urn:xmpp:idle:1" since="2026-06-01T12:30:00.000Z"/></presence>'
+      )
+    )
+    expect(parsedIdle?.toISOString()).toBe("2026-06-01T12:30:00.000Z")
+
+    const info = parsePresence(
+      parseXml(
+        '<presence xmlns="jabber:client" from="bob@example.com/phone">' +
+          '<show>away</show><idle xmlns="urn:xmpp:idle:1" since="2026-06-01T12:30:00.000Z"/>' +
+          '<x xmlns="vcard-temp:x:update"><photo>deadbeef</photo></x></presence>'
+      )
+    )
+    expect(info?.idleSince?.toISOString()).toBe("2026-06-01T12:30:00.000Z")
+    expect(info?.vcardAvatarHash).toBe("deadbeef")
+
+    const ws = new FakeWebsocket()
+    const conn = new XMPPConnection(ws as unknown as Websocket)
+    const disco = new DiscoPlugin(conn, { attachCapsToPresence: false })
+    const presence = new PresencePlugin(conn, { disco })
+
+    await disco.ready
+    expect(disco.getOwnCapabilities().features).toContain(Namespaces.IDLE)
+
+    presence.setPresence({ show: "away", idleSince: since, vcardAvatarHash: "deadbeef" })
+    expect(ws.sent[0]).toContain('<idle xmlns="urn:xmpp:idle:1" since="2026-06-01T12:30:00.000Z"/>')
+    expect(ws.sent[0]).toContain('<x xmlns="vcard-temp:x:update"><photo>deadbeef</photo></x>')
+
+    presence.dispose()
+    disco.dispose()
   })
 })

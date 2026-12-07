@@ -4,6 +4,15 @@
 
 ## Installation
 
+This package is currently published to [GitHub Packages](https://github.com/cslecours/ideal-fortnight/packages). Configure the `@cslecours` scope in your `.npmrc` (with a GitHub personal access token that has `read:packages`):
+
+```ini
+@cslecours:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
+```
+
+Then install the package:
+
 ```sh
 npm install @cslecours/xmpp-ws
 ```

@@ -3,6 +3,7 @@
 import { html, LitElement, nothing, unsafeCSS } from "lit"
 import { customElement, query, state } from "lit/decorators.js"
 import {
+  AdHocCommandsPlugin,
   type ArchivedMessage,
   type AvatarMetadataEvent,
   AvatarPlugin,
@@ -17,20 +18,31 @@ import {
   type ClientState,
   ClientStatePlugin,
   chatStateElement,
+  computeFileHash,
+  computeVCardPhotoHash,
   createElement,
   type DiscoItem,
+  decryptEsfsFile,
+  type EncryptedFileSource,
+  encryptFileForEsfs,
+  type FileSharingAttachment,
   fallbackElement,
+  fileSharingElement,
   getBareJidFromJid,
   getNodeFromJid,
   getResourceFromJid,
   HttpUploadPlugin,
   isMarkable,
   type MamQueryResult,
+  type MdsDisplayedEntry,
   MessageArchiveManagementPlugin,
+  MessageDisplayedSyncPlugin,
   type MucMessage,
   MucPlugin,
+  type MucSelfPingResult,
   markableElement,
   Namespaces,
+  NicknamePlugin,
   noCopyHint,
   noStoreHint,
   oobElement,
@@ -39,9 +51,12 @@ import {
   PresencePlugin,
   type PresenceShow,
   PubSubPlugin,
+  PushNotificationsPlugin,
+  type PushRegistration,
   parseJid,
   parseXml,
   privateCarbonHint,
+  RegistrationPlugin,
   type RosterCacheSnapshot,
   type RosterItem,
   RosterPlugin,
@@ -54,6 +69,11 @@ import {
   StreamManagementPlugin,
   storeHint,
   type UploadServiceInfo,
+  unstyledElement,
+  type VCard,
+  type VCard4,
+  VCard4Plugin,
+  VCardPlugin,
   XMPPClient,
   XMPPConnectionState,
   type XmlElement,
@@ -75,6 +95,7 @@ import type {
   ComposerOptions,
   ConversationTarget,
   InspectorTab,
+  PendingDirectInvite,
   PubSubLogEntry,
   RoomSidebarItem,
   RosterContactView,
@@ -187,20 +208,33 @@ export class AppComponent extends LitElement {
   @state() private presence: PresenceShow | "" = ""
   @state() private statusText = ""
   @state() private statusDraft = ""
+  @state() private idleSince?: Date
+  @state() private ownAvatarHash = ""
+  @state() private ownNickname = ""
+  @state() private ownVCard4?: VCard4
+  @state() private ownVCard?: VCard
   @state() private bannerMessage = ""
   @state() private bannerIsError = false
 
   // Contacts, presence, subscriptions, blocking, avatars
   @state() private roster: RosterItem[] = []
   @state() private pendingSubscriptions: Array<{ jid: string; status?: string }> = []
+  @state() private pendingDirectInvites: PendingDirectInvite[] = []
   @state() private blocklist: string[] = []
   @state() private avatarUrls = new Map<string, string>()
+  @state() private peerNicknames = new Map<string, string>()
   @state() private peerChatStates = new Map<string, ChatState>()
   @state() private unreadCounts = new Map<string, number>()
 
   // MUC & Bookmarks
   @state() private bookmarks: Bookmark[] = []
+  @state() private lastSelfPingByRoom = new Map<string, MucSelfPingResult>()
   @state() private mucRevision = 0
+
+  // MDS & Push Notifications
+  @state() private mdsEntries: MdsDisplayedEntry[] = []
+  @state() private pushSupported?: boolean
+  @state() private pushRegistration?: PushRegistration
 
   // Messages & composer state
   @state() private messagesByConv = new Map<string, ChatMessageItem[]>()
@@ -268,7 +302,7 @@ export class AppComponent extends LitElement {
     })
   )
   rosterPlugin = this.client.register("roster", new RosterPlugin(this.connection, loadCachedRoster()))
-  presencePlugin = this.client.register("presence", new PresencePlugin(this.connection))
+  presencePlugin = this.client.register("presence", new PresencePlugin(this.connection, { disco: this.discoPlugin }))
   carbonsPlugin = this.client.register(
     "carbons",
     new CarbonsPlugin(this.connection, {
@@ -307,7 +341,7 @@ export class AppComponent extends LitElement {
     })
   )
   pubsubPlugin = this.client.register("pubsub", new PubSubPlugin(this.connection, { disco: this.discoPlugin }))
-  mucPlugin = this.client.register("muc", new MucPlugin(this.connection))
+  mucPlugin = this.client.register("muc", new MucPlugin(this.connection, { disco: this.discoPlugin }))
   bookmarksPlugin = this.client.register(
     "bookmarks",
     new BookmarksPlugin(this.pubsubPlugin, {
@@ -324,6 +358,58 @@ export class AppComponent extends LitElement {
       disco: this.discoPlugin,
       onAvatarMetadata: (event) => {
         void this.handleAvatarMetadata(event)
+      },
+    })
+  )
+  nicknamePlugin = this.client.register(
+    "nickname",
+    new NicknamePlugin(this.pubsubPlugin, {
+      disco: this.discoPlugin,
+      onNickname: (event) => {
+        const bare = getBareJidFromJid(event.jid)
+        if (bare === this.ownBareJid) {
+          this.ownNickname = event.nick ?? ""
+        } else {
+          const next = new Map(this.peerNicknames)
+          if (event.nick) {
+            next.set(bare, event.nick)
+          } else {
+            next.delete(bare)
+          }
+          this.peerNicknames = next
+        }
+      },
+    })
+  )
+  vcard4Plugin = this.client.register(
+    "vcard4",
+    new VCard4Plugin(this.pubsubPlugin, {
+      disco: this.discoPlugin,
+      onVCardUpdate: (event) => {
+        if (getBareJidFromJid(event.jid) === this.ownBareJid) {
+          this.ownVCard4 = event.vcard ?? undefined
+        }
+      },
+    })
+  )
+  vcardPlugin = this.client.register("vcard", new VCardPlugin(this.connection, { disco: this.discoPlugin }))
+  mdsPlugin = this.client.register(
+    "mds",
+    new MessageDisplayedSyncPlugin(this.pubsubPlugin, {
+      disco: this.discoPlugin,
+      onDisplayedChange: (event) => {
+        this.mdsEntries = event.entries
+      },
+    })
+  )
+  adHocCommandsPlugin = this.client.register("ad-hoc-commands", new AdHocCommandsPlugin(this.connection, { disco: this.discoPlugin }))
+  registrationPlugin = this.client.register("registration", new RegistrationPlugin(this.connection, { disco: this.discoPlugin }))
+  pushPlugin = this.client.register(
+    "push",
+    new PushNotificationsPlugin(this.connection, {
+      disco: this.discoPlugin,
+      onEnabledChange: () => {
+        this.pushRegistration = this.pushPlugin.activeRegistration
       },
     })
   )
@@ -517,6 +603,45 @@ export class AppComponent extends LitElement {
         this.mucRevision++
       })
     )
+    this.cleanups.push(
+      this.mucPlugin.onDirectInvite((invite) => {
+        if (!this.pendingDirectInvites.some((i) => i.roomJid === invite.roomJid)) {
+          this.pendingDirectInvites = [
+            ...this.pendingDirectInvites,
+            {
+              roomJid: invite.roomJid,
+              from: invite.from,
+              reason: invite.reason,
+              password: invite.password,
+            },
+          ]
+          this.showToast(`Direct MUC invite to ${invite.roomJid} from ${invite.from ?? "contact"}`)
+        }
+      })
+    )
+    this.cleanups.push(
+      this.mucPlugin.onMessageModerated((event) => {
+        this.showToast(
+          `Message moderated in ${event.roomJid}${event.moderated.by ? ` by ${event.moderated.by}` : ""}${event.reason ? `: ${event.reason}` : ""}`
+        )
+      })
+    )
+    this.cleanups.push(
+      this.mucPlugin.onSelfPing((result) => {
+        const next = new Map(this.lastSelfPingByRoom)
+        next.set(result.roomJid, result)
+        this.lastSelfPingByRoom = next
+        this.mucRevision++
+      })
+    )
+
+    // Register a sample local Ad-Hoc Command (XEP-0050) for testing responder flows
+    this.cleanups.push(
+      this.adHocCommandsPlugin.registerCommand("testjig#status", "Ideal Fortnight Client Info", () => ({
+        status: "completed",
+        notes: [{ type: "info", text: `Connected as ${this.connection.jid ?? "(disconnected)"}` }],
+      }))
+    )
 
     // Live PubSub/PEP event log
     this.cleanups.push(
@@ -644,8 +769,29 @@ export class AppComponent extends LitElement {
       .getAvatarMetadata()
       .then((infos) => {
         if (infos[0] && this.ownBareJid) {
+          this.ownAvatarHash = infos[0].id
           void this.handleAvatarMetadata({ jid: this.ownBareJid, infos, primary: infos[0] })
         }
+      })
+      .catch(() => {})
+
+    // Fetch own PEP Nickname (XEP-0172), vCard4 (XEP-0292), & MDS read state (XEP-0490)
+    void this.nicknamePlugin
+      .getNickname()
+      .then((nick) => {
+        if (nick) this.ownNickname = nick
+      })
+      .catch(() => {})
+    void this.vcard4Plugin
+      .getVCard()
+      .then((vc) => {
+        if (vc) this.ownVCard4 = vc
+      })
+      .catch(() => {})
+    void this.mdsPlugin
+      .fetchDisplayed()
+      .then((entries) => {
+        this.mdsEntries = entries
       })
       .catch(() => {})
 
@@ -885,6 +1031,14 @@ export class AppComponent extends LitElement {
       const msg = list[i]
       if (!msg.isFromMe) {
         this.chatMarkersPlugin.sendMarker(peerBare, "displayed", msg.stanzaAttrId ?? msg.originId ?? msg.id, "chat")
+        if (msg.stanzaId) {
+          void this.mdsPlugin
+            .markDisplayed(peerBare, msg.stanzaId)
+            .then(() => {
+              this.mdsEntries = this.mdsPlugin.getAllCachedDisplayed()
+            })
+            .catch(() => {})
+        }
         break
       }
     }
@@ -968,6 +1122,7 @@ export class AppComponent extends LitElement {
     if (options.noStore) extraChildren.push(noStoreHint())
     if (options.noCopy) extraChildren.push(noCopyHint())
     if (!isGroupchat && options.privateCarbon) extraChildren.push(privateCarbonHint())
+    if (options.unstyled) extraChildren.push(unstyledElement())
 
     let finalBody = body
     if (this.replyingTo) {
@@ -988,27 +1143,113 @@ export class AppComponent extends LitElement {
     }
   }
 
-  private async handleUploadFile(file: File) {
+  private async handleUploadFile(file: File, encrypt = false) {
     if (!this.selectedTarget || !this.isConnectedState) return
     this.uploadingFile = true
     try {
       const contentType = file.type || "application/octet-stream"
-      const url = await this.httpUploadPlugin.uploadFile(file, file.name, contentType)
-      this.uploadService = this.httpUploadPlugin.getUploadService()
-
+      const rawBytes = new Uint8Array(await file.arrayBuffer())
       const msgId = crypto.randomUUID()
-      const extra: XmlElement[] = [originIdElement(msgId), oobElement(url, file.name), chatStateElement("active")]
+      const extra: XmlElement[] = [originIdElement(msgId), chatStateElement("active")]
+      let bodyText: string
+
+      if (encrypt) {
+        // XEP-0448 Encrypted Stateless File Sharing (AES-256-GCM)
+        const encrypted = await encryptFileForEsfs(rawBytes)
+        const url = await this.httpUploadPlugin.uploadFile(encrypted.ciphertext, `${file.name}.enc`, "application/octet-stream")
+        this.uploadService = this.httpUploadPlugin.getUploadService()
+        extra.push(
+          fileSharingElement({
+            id: msgId,
+            disposition: "attachment",
+            file: {
+              name: file.name,
+              mediaType: contentType,
+              size: rawBytes.byteLength,
+              hashes: [encrypted.plaintextHash],
+            },
+            encryptedSources: [
+              {
+                cipher: encrypted.cipher,
+                key: encrypted.key,
+                iv: encrypted.iv,
+                hashes: [encrypted.ciphertextHash],
+                urls: [url],
+              },
+            ],
+          })
+        )
+        bodyText = url
+      } else {
+        // XEP-0446 / 0447 Stateless File Sharing + XEP-0066 OOB fallback
+        const hash = await computeFileHash(rawBytes, "sha-256")
+        const url = await this.httpUploadPlugin.uploadFile(file, file.name, contentType)
+        this.uploadService = this.httpUploadPlugin.getUploadService()
+        extra.push(
+          oobElement(url, file.name),
+          fileSharingElement({
+            id: msgId,
+            disposition: contentType.startsWith("image/") ? "inline" : "attachment",
+            file: {
+              name: file.name,
+              mediaType: contentType,
+              size: rawBytes.byteLength,
+              hashes: [hash],
+            },
+            urls: [url],
+          })
+        )
+        bodyText = url
+      }
+
       if (this.selectedTarget.type === "muc") {
-        this.mucPlugin.sendMessage(this.selectedTarget.jid, url, extra, msgId)
+        this.mucPlugin.sendMessage(this.selectedTarget.jid, bodyText, extra, msgId)
       } else {
         extra.push(markableElement(), receiptRequestElement())
-        this.client.sendMessage({ to: this.selectedTarget.jid, type: "chat", id: msgId }, [createElement("body", {}, url), ...extra])
+        this.client.sendMessage({ to: this.selectedTarget.jid, type: "chat", id: msgId }, [createElement("body", {}, bodyText), ...extra])
       }
-      this.showToast(`Uploaded ${file.name}`)
+      this.showToast(`${encrypt ? "Encrypted & uploaded" : "Uploaded"} ${file.name}`)
     } catch (err) {
       this.showError(`File upload failed: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       this.uploadingFile = false
+    }
+  }
+
+  private async handleDecryptEsfsAttachment(attachment: FileSharingAttachment, source: EncryptedFileSource) {
+    const url = source.urls[0]
+    if (!url) {
+      this.showError("No download URL present on encrypted attachment")
+      return
+    }
+    try {
+      const resp = await fetch(url)
+      if (!resp.ok) {
+        throw new Error(`Download failed (${resp.status})`)
+      }
+      const cipherBytes = new Uint8Array(await resp.arrayBuffer())
+      const plainBytes = await decryptEsfsFile(cipherBytes, source)
+      const blob = new Blob([plainBytes], { type: attachment.file.mediaType || "application/octet-stream" })
+      const objUrl = URL.createObjectURL(blob)
+      const link = document.createElement("a")
+      link.href = objUrl
+      link.download = attachment.file.name || "decrypted-file"
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(objUrl), 5_000)
+      this.showToast(`Decrypted ${attachment.file.name || "attachment"} (${plainBytes.byteLength} bytes)`)
+    } catch (err) {
+      this.showError(`ESFS decrypt failed: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+
+  private async handleModerateMessage(message: ChatMessageItem) {
+    if (this.selectedTarget?.type !== "muc" || !message.stanzaId) return
+    const reason = window.prompt("Moderation reason (optional, XEP-0425):", "") ?? undefined
+    try {
+      await this.mucPlugin.moderateMessage(this.selectedTarget.jid, message.stanzaId, reason || undefined)
+      this.showToast("Moderation retraction requested (XEP-0425)")
+    } catch (err) {
+      this.showError(`Moderation failed: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
@@ -1070,14 +1311,32 @@ export class AppComponent extends LitElement {
   }
 
   // Presence & User actions
-  private sendPresence(show: PresenceShow, status?: string) {
+  private sendPresence(show: PresenceShow, status?: string, idleOverride?: Date | null) {
     try {
       const nextStatus = status !== undefined ? status : this.statusText
-      this.presencePlugin.setPresence({ show, status: nextStatus || undefined })
+      const nextIdle = idleOverride === undefined ? this.idleSince : (idleOverride ?? undefined)
+      this.presencePlugin.setPresence({
+        show,
+        status: nextStatus || undefined,
+        ...(nextIdle ? { idleSince: nextIdle } : {}),
+        ...(this.ownAvatarHash ? { vcardAvatarHash: this.ownAvatarHash } : {}),
+      })
       this.presence = show
       this.statusText = nextStatus
+      this.idleSince = nextIdle
     } catch (err) {
       this.showError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  private toggleIdlePresence() {
+    if (this.idleSince) {
+      this.sendPresence(this.presence || "chat", undefined, null)
+      this.showToast("Cleared XEP-0319 idle timestamp")
+    } else {
+      const now = new Date()
+      this.sendPresence("away", undefined, now)
+      this.showToast(`Marked idle since ${now.toLocaleTimeString()} (XEP-0319)`)
     }
   }
 
@@ -1145,6 +1404,7 @@ export class AppComponent extends LitElement {
         const next = new Map(this.avatarUrls)
         next.set(this.ownBareJid, `data:${prepared.mimeType};base64,${cached.base64}`)
         this.avatarUrls = next
+        this.ownAvatarHash = info.id
       }
       this.showToast(`Avatar published (${prepared.width}×${prepared.height}, SHA-1: ${info.id.slice(0, 8)}…)`)
     } catch (err) {
@@ -1159,6 +1419,7 @@ export class AppComponent extends LitElement {
         const next = new Map(this.avatarUrls)
         next.delete(this.ownBareJid)
         this.avatarUrls = next
+        this.ownAvatarHash = ""
       }
       this.showToast("Avatar cleared")
     } catch (err) {
@@ -1365,13 +1626,15 @@ export class AppComponent extends LitElement {
         const best = this.presencePlugin.getBestPresence(item.jid)
         const resources = this.presencePlugin.getResources(item.jid)
         const key = conversationKey("chat", item.jid)
+        const bare = getBareJidFromJid(item.jid)
         return {
           ...item,
+          name: item.name || this.peerNicknames.get(bare),
           presence: best ? (best.show ?? "available") : "",
-          status: best?.status ?? "",
+          status: best?.status ?? (best?.idleSince ? `idle since ${best.idleSince.toLocaleTimeString()}` : ""),
           resourceCount: resources.length,
-          avatarUrl: this.avatarUrls.get(getBareJidFromJid(item.jid)),
-          chatState: this.peerChatStates.get(getBareJidFromJid(item.jid)),
+          avatarUrl: this.avatarUrls.get(bare),
+          chatState: this.peerChatStates.get(bare),
           isBlocked: blockedSet.has(item.jid),
           unreadCount: this.unreadCounts.get(key) ?? 0,
         }
@@ -1436,7 +1699,7 @@ export class AppComponent extends LitElement {
 
   private renderSidebarHeader() {
     const ownAvatar = this.ownBareJid ? (this.avatarUrls.get(this.ownBareJid) ?? "") : ""
-    const displayUser = this.authData?.user || "Not configured"
+    const displayUser = this.ownNickname || this.authData?.user || "Not configured"
     const subline = this.isConnectedState
       ? this.statusText || this.presence || "connected"
       : this.status === XMPPConnectionState.None
@@ -1537,6 +1800,9 @@ export class AppComponent extends LitElement {
                     `
                   })()}
                   <div class="menu-section-label">Profile & Session</div>
+                  <button @click=${() => this.toggleIdlePresence()}>
+                    ${this.idleSince ? "✓ Clear Idle (XEP-0319)" : "🕒 Mark Idle (XEP-0319)"}
+                  </button>
                   <button @click=${() => this.avatarFileInput?.click()}>🖼 Upload Avatar (XEP-0084)</button>
                   <button @click=${() => void this.toggleCarbons()}>
                     ${this.carbonsEnabled ? "✓ Carbons Enabled (Disable)" : "Enable Message Carbons"}
@@ -1609,6 +1875,52 @@ export class AppComponent extends LitElement {
               : nothing
           }
 
+          ${
+            this.pendingDirectInvites.length > 0
+              ? html`
+                  <div class="subscription-requests">
+                    <div class="subscription-requests-title">Direct MUC Invites (${this.pendingDirectInvites.length})</div>
+                    ${this.pendingDirectInvites.map(
+                      (inv) => html`
+                        <div class="subscription-request-item">
+                          <div class="subscription-request-jid" title=${inv.roomJid}>${inv.roomJid}</div>
+                          <div class="subscription-request-status">
+                            ${inv.from ? `from ${inv.from}` : "XEP-0249 invite"}${inv.reason ? ` — ${inv.reason}` : ""}
+                          </div>
+                          <div class="subscription-request-actions">
+                            <button
+                              class="primary"
+                              @click=${async () => {
+                                this.pendingDirectInvites = this.pendingDirectInvites.filter((i) => i.roomJid !== inv.roomJid)
+                                const nick = this.ownNickname || getNodeFromJid(this.ownBareJid) || "user"
+                                try {
+                                  await this.mucPlugin.joinRoom(inv.roomJid, nick, inv.password ? { password: inv.password } : {})
+                                  this.mucRevision++
+                                  this.selectConversation({ type: "muc", jid: inv.roomJid })
+                                  this.showToast(`Joined ${inv.roomJid}`)
+                                } catch (err) {
+                                  this.showError(err instanceof Error ? err.message : String(err))
+                                }
+                              }}
+                            >
+                              Join
+                            </button>
+                            <button
+                              @click=${() => {
+                                this.pendingDirectInvites = this.pendingDirectInvites.filter((i) => i.roomJid !== inv.roomJid)
+                              }}
+                            >
+                              Dismiss
+                            </button>
+                          </div>
+                        </div>
+                      `
+                    )}
+                  </div>
+                `
+              : nothing
+          }
+
           <div class="nav-section">
             <div class="nav-section-header">
               <span>Direct Messages (${contacts.length})</span>
@@ -1629,6 +1941,52 @@ export class AppComponent extends LitElement {
               @select-contact=${(e: CustomEvent<string>) => this.selectConversation({ type: "chat", jid: e.detail })}
             ></roster-list>
           </div>
+
+          ${
+            this.pendingDirectInvites.length > 0
+              ? html`
+                  <div class="subscription-requests">
+                    <div class="subscription-requests-title">Direct MUC Invites (${this.pendingDirectInvites.length})</div>
+                    ${this.pendingDirectInvites.map(
+                      (inv) => html`
+                        <div class="subscription-request-item">
+                          <div class="subscription-request-jid" title=${inv.roomJid}>${inv.roomJid}</div>
+                          <div class="subscription-request-status">
+                            ${inv.from ? `from ${inv.from}` : "XEP-0249 invite"}${inv.reason ? ` — ${inv.reason}` : ""}
+                          </div>
+                          <div class="subscription-request-actions">
+                            <button
+                              class="primary"
+                              @click=${async () => {
+                                this.pendingDirectInvites = this.pendingDirectInvites.filter((i) => i.roomJid !== inv.roomJid)
+                                const nick = this.ownNickname || getNodeFromJid(this.ownBareJid) || "user"
+                                try {
+                                  await this.mucPlugin.joinRoom(inv.roomJid, nick, inv.password ? { password: inv.password } : {})
+                                  this.mucRevision++
+                                  this.selectConversation({ type: "muc", jid: inv.roomJid })
+                                  this.showToast(`Joined ${inv.roomJid}`)
+                                } catch (err) {
+                                  this.showError(err instanceof Error ? err.message : String(err))
+                                }
+                              }}
+                            >
+                              Join
+                            </button>
+                            <button
+                              @click=${() => {
+                                this.pendingDirectInvites = this.pendingDirectInvites.filter((i) => i.roomJid !== inv.roomJid)
+                              }}
+                            >
+                              Dismiss
+                            </button>
+                          </div>
+                        </div>
+                      `
+                    )}
+                  </div>
+                `
+              : nothing
+          }
 
           <div class="nav-section">
             <div class="nav-section-header">
@@ -1796,7 +2154,7 @@ export class AppComponent extends LitElement {
                                     <span class="resource-meta">
                                       ${res.show ?? "available"}${res.status ? ` — ${res.status}` : ""}${
                                         res.priority !== undefined ? ` · prio ${res.priority}` : ""
-                                      }
+                                      }${res.idleSince ? ` · idle since ${res.idleSince.toLocaleTimeString()}` : ""}
                                     </span>
                                     ${caps ? html`<span class="resource-caps" title=${`${caps.node}#${caps.ver}`}>${caps.node}</span>` : nothing}
                                   </div>
@@ -1913,10 +2271,14 @@ export class AppComponent extends LitElement {
                 `
           }
           <div class="feature-chips">
-            <span class="feature-chip">XEP-0045 MUC</span>
+            <span class="feature-chip">XEP-0045/0249/0410 MUC</span>
+            <span class="feature-chip">XEP-0050 Ad-Hoc Commands</span>
+            <span class="feature-chip">XEP-0054/0153/0292 vCard4</span>
             <span class="feature-chip">XEP-0060/0163 PubSub/PEP</span>
+            <span class="feature-chip">XEP-0077 Registration</span>
             <span class="feature-chip">XEP-0084 Avatars</span>
             <span class="feature-chip">XEP-0085 Chat States</span>
+            <span class="feature-chip">XEP-0172 Nickname</span>
             <span class="feature-chip">XEP-0184/0333 Receipts & Markers</span>
             <span class="feature-chip">XEP-0191 Blocking</span>
             <span class="feature-chip">XEP-0198 SM</span>
@@ -1924,14 +2286,19 @@ export class AppComponent extends LitElement {
             <span class="feature-chip">XEP-0280 Carbons</span>
             <span class="feature-chip">XEP-0308 Correction</span>
             <span class="feature-chip">XEP-0313 MAM</span>
+            <span class="feature-chip">XEP-0319 Idle</span>
             <span class="feature-chip">XEP-0334 Hints</span>
             <span class="feature-chip">XEP-0352 CSI</span>
+            <span class="feature-chip">XEP-0357 Push</span>
             <span class="feature-chip">XEP-0359 Stanza IDs</span>
-            <span class="feature-chip">XEP-0363 HTTP Upload</span>
+            <span class="feature-chip">XEP-0363/0446/0447/0448 SFS/ESFS</span>
+            <span class="feature-chip">XEP-0393 Styling</span>
             <span class="feature-chip">XEP-0402 Bookmarks</span>
-            <span class="feature-chip">XEP-0424 Retraction</span>
+            <span class="feature-chip">XEP-0421 Occupant IDs</span>
+            <span class="feature-chip">XEP-0424/0425 Retract & Moderate</span>
             <span class="feature-chip">XEP-0444 Reactions</span>
             <span class="feature-chip">XEP-0461 Replies</span>
+            <span class="feature-chip">XEP-0490 MDS</span>
           </div>
         </div>
       `
@@ -1943,6 +2310,10 @@ export class AppComponent extends LitElement {
     const isGroupchat = target.type === "muc"
     const room = isGroupchat ? this.mucPlugin.getRoom(target.jid) : undefined
     const ownSenderKey = isGroupchat ? `${target.jid}/${room?.nick ?? ""}` : this.ownBareJid
+    const ownOccupant = room ? room.occupants.get(room.nick) : undefined
+    const canModerate = Boolean(
+      ownOccupant && (ownOccupant.role === "moderator" || ownOccupant.affiliation === "owner" || ownOccupant.affiliation === "admin")
+    )
     const peerState = !isGroupchat ? this.peerChatStates.get(getBareJidFromJid(target.jid)) : undefined
 
     return html`
@@ -2008,6 +2379,7 @@ export class AppComponent extends LitElement {
                     .dateDivider=${dateDivider}
                     .replyTarget=${replyTarget}
                     .reactions=${summarizeReactions(msg.reactionsBySender, ownSenderKey)}
+                    .canModerate=${canModerate}
                     ?highlighted=${this.highlightedMessageId === msg.id}
                     @reply-message=${(e: CustomEvent<ChatMessageItem>) => {
                       this.editingMessage = undefined
@@ -2018,6 +2390,9 @@ export class AppComponent extends LitElement {
                       this.editingMessage = e.detail
                     }}
                     @retract-message=${(e: CustomEvent<ChatMessageItem>) => this.handleRetractMessage(e.detail)}
+                    @moderate-message=${(e: CustomEvent<ChatMessageItem>) => void this.handleModerateMessage(e.detail)}
+                    @decrypt-esfs-attachment=${(e: CustomEvent<{ attachment: FileSharingAttachment; source: EncryptedFileSource }>) =>
+                      void this.handleDecryptEsfsAttachment(e.detail.attachment, e.detail.source)}
                     @toggle-reaction=${(e: CustomEvent<{ message: ChatMessageItem; emoji: string }>) =>
                       this.handleToggleReaction(e.detail.message, e.detail.emoji)}
                     @jump-to-message=${(e: CustomEvent<string>) => this.handleJumpToMessage(e.detail)}
@@ -2048,7 +2423,7 @@ export class AppComponent extends LitElement {
         }
         @send-message=${(e: CustomEvent<{ body: string; options: ComposerOptions }>) =>
           this.handleSendMessage(e.detail.body, e.detail.options)}
-        @upload-file=${(e: CustomEvent<File>) => void this.handleUploadFile(e.detail)}
+        @upload-file=${(e: CustomEvent<{ file: File; encrypt: boolean }>) => void this.handleUploadFile(e.detail.file, e.detail.encrypt)}
         @chat-state=${(e: CustomEvent<ChatState>) => this.handleChatState(e.detail)}
         @cancel-reply=${() => {
           this.replyingTo = undefined
@@ -2068,6 +2443,8 @@ export class AppComponent extends LitElement {
         .connection=${this.connection}
         .disco=${this.discoPlugin}
         .pubsub=${this.pubsubPlugin}
+        .adHocCommands=${this.adHocCommandsPlugin}
+        .registration=${this.registrationPlugin}
         .smSummary=${this.smSummary}
         .carbonsEnabled=${this.carbonsEnabled}
         .lastPingRtt=${this.lastPingRtt}
@@ -2075,9 +2452,17 @@ export class AppComponent extends LitElement {
         .pingHistory=${this.pingHistory}
         .csiSupported=${this.csiSupported}
         .csiState=${this.csiState}
+        .idleSince=${this.idleSince}
         .blocklist=${this.blocklist}
         .ownAvatarUrl=${this.ownBareJid ? (this.avatarUrls.get(this.ownBareJid) ?? "") : ""}
+        .ownAvatarHash=${this.ownAvatarHash}
         .ownJid=${this.ownBareJid}
+        .ownNickname=${this.ownNickname}
+        .ownVCard4=${this.ownVCard4}
+        .ownVCard=${this.ownVCard}
+        .mdsEntries=${this.mdsEntries}
+        .pushSupported=${this.pushSupported}
+        .pushRegistration=${this.pushRegistration}
         .uploadService=${this.uploadService}
         .xmlLogs=${this.xmlLogs}
         .xmlPaused=${this.xmlPaused}
@@ -2088,6 +2473,136 @@ export class AppComponent extends LitElement {
         @ping-target=${(e: CustomEvent<string | undefined>) => void this.runPing(e.detail)}
         @toggle-keepalive=${() => this.toggleKeepalive()}
         @csi-set=${(e: CustomEvent<ClientState>) => this.setCsiState(e.detail)}
+        @toggle-idle=${() => this.toggleIdlePresence()}
+        @set-nickname=${async (e: CustomEvent<string>) => {
+          try {
+            await this.nicknamePlugin.setNickname(e.detail)
+            this.ownNickname = e.detail
+            this.showToast(`Published PEP nickname "${e.detail}" (XEP-0172)`)
+          } catch (err) {
+            this.showError(err instanceof Error ? err.message : String(err))
+          }
+        }}
+        @fetch-nickname=${async () => {
+          try {
+            const nick = await this.nicknamePlugin.getNickname()
+            this.ownNickname = nick ?? ""
+            this.showToast(nick ? `PEP nickname: ${nick}` : "No PEP nickname set")
+          } catch (err) {
+            this.showError(err instanceof Error ? err.message : String(err))
+          }
+        }}
+        @clear-nickname=${async () => {
+          try {
+            await this.nicknamePlugin.clearNickname()
+            this.ownNickname = ""
+            this.showToast("Cleared PEP nickname")
+          } catch (err) {
+            this.showError(err instanceof Error ? err.message : String(err))
+          }
+        }}
+        @fetch-vcard4=${async () => {
+          try {
+            const vc = await this.vcard4Plugin.getVCard()
+            this.ownVCard4 = vc
+            this.showToast(vc ? "Fetched PEP vCard4 (XEP-0292)" : "No vCard4 published yet")
+          } catch (err) {
+            this.showError(err instanceof Error ? err.message : String(err))
+          }
+        }}
+        @save-vcard4=${async (e: CustomEvent<VCard4>) => {
+          try {
+            await this.vcard4Plugin.setVCard(e.detail)
+            this.ownVCard4 = e.detail
+            this.showToast("Published PEP vCard4 (XEP-0292)")
+          } catch (err) {
+            this.showError(err instanceof Error ? err.message : String(err))
+          }
+        }}
+        @clear-vcard4=${async () => {
+          try {
+            await this.vcard4Plugin.clearVCard()
+            this.ownVCard4 = undefined
+            this.showToast("Cleared PEP vCard4")
+          } catch (err) {
+            this.showError(err instanceof Error ? err.message : String(err))
+          }
+        }}
+        @fetch-vcard=${async () => {
+          try {
+            const vc = await this.vcardPlugin.retrieveInfo()
+            this.ownVCard = vc ?? undefined
+            if (vc?.photo) {
+              const hash = await computeVCardPhotoHash(vc.photo)
+              if (hash) this.ownAvatarHash = hash
+            }
+            this.showToast(vc ? "Fetched vCard-temp (XEP-0054)" : "No vCard-temp found")
+          } catch (err) {
+            this.showError(err instanceof Error ? err.message : String(err))
+          }
+        }}
+        @save-vcard=${async (e: CustomEvent<VCard>) => {
+          try {
+            await this.vcardPlugin.setInfo(e.detail)
+            this.ownVCard = e.detail
+            this.showToast("Saved vCard-temp (XEP-0054)")
+          } catch (err) {
+            this.showError(err instanceof Error ? err.message : String(err))
+          }
+        }}
+        @broadcast-vcard-avatar=${() => {
+          this.presencePlugin.setPresence({
+            show: this.presence || "chat",
+            status: this.statusText || undefined,
+            vcardAvatarHash: this.ownAvatarHash || null,
+          })
+          this.showToast(
+            this.ownAvatarHash ? `Broadcast XEP-0153 photo hash (${this.ownAvatarHash.slice(0, 8)}…)` : "Broadcast XEP-0153 empty <photo/>"
+          )
+        }}
+        @fetch-mds=${async () => {
+          try {
+            this.mdsEntries = await this.mdsPlugin.fetchDisplayed()
+            this.showToast(`Synced ${this.mdsEntries.length} MDS read marker(s) (XEP-0490)`)
+          } catch (err) {
+            this.showError(err instanceof Error ? err.message : String(err))
+          }
+        }}
+        @clear-mds=${async (e: CustomEvent<string>) => {
+          try {
+            await this.mdsPlugin.clearDisplayed(e.detail)
+            this.mdsEntries = this.mdsPlugin.getAllCachedDisplayed()
+            this.showToast(`Cleared MDS marker for ${e.detail}`)
+          } catch (err) {
+            this.showError(err instanceof Error ? err.message : String(err))
+          }
+        }}
+        @check-push-support=${async () => {
+          try {
+            this.pushSupported = await this.pushPlugin.isSupported()
+            this.showToast(`Server ${this.pushSupported ? "supports" : "does not advertise"} XEP-0357 Push Notifications`)
+          } catch (err) {
+            this.showError(err instanceof Error ? err.message : String(err))
+          }
+        }}
+        @enable-push=${async (e: CustomEvent<{ jid: string; node: string; secret?: string }>) => {
+          try {
+            await this.pushPlugin.enable(e.detail.jid, e.detail.node, e.detail.secret ? { secret: e.detail.secret } : undefined)
+            this.pushRegistration = this.pushPlugin.activeRegistration
+            this.showToast(`Enabled XEP-0357 Push on ${e.detail.jid}`)
+          } catch (err) {
+            this.showError(err instanceof Error ? err.message : String(err))
+          }
+        }}
+        @disable-push=${async () => {
+          try {
+            await this.pushPlugin.disable()
+            this.pushRegistration = this.pushPlugin.activeRegistration
+            this.showToast("Disabled XEP-0357 Push Notifications")
+          } catch (err) {
+            this.showError(err instanceof Error ? err.message : String(err))
+          }
+        }}
         @sm-request-ack=${() => this.streamManagementPlugin.requestAck()}
         @sm-simulate-drop=${() => {
           this.connection.abort()
@@ -2134,6 +2649,7 @@ export class AppComponent extends LitElement {
         .roomJid=${roomJid}
         .room=${room}
         .bookmark=${bookmark}
+        .lastSelfPing=${this.lastSelfPingByRoom.get(roomJid)}
         @set-subject=${(e: CustomEvent<{ roomJid: string; subject: string }>) => {
           this.mucPlugin.setSubject(e.detail.roomJid, e.detail.subject)
         }}
@@ -2164,9 +2680,24 @@ export class AppComponent extends LitElement {
             this.showError(err instanceof Error ? err.message : String(err))
           }
         }}
-        @invite-user=${(e: CustomEvent<{ roomJid: string; userJid: string }>) => {
-          this.mucPlugin.inviteUser(e.detail.roomJid, e.detail.userJid)
-          this.showToast(`Invited ${e.detail.userJid} to ${e.detail.roomJid}`)
+        @muc-self-ping=${async (e: CustomEvent<{ roomJid: string; autoRejoin: boolean }>) => {
+          try {
+            const res = await this.mucPlugin.selfPing(e.detail.roomJid, { autoRejoin: e.detail.autoRejoin })
+            this.showToast(
+              `Self-ping ${e.detail.roomJid}: ${res.status}${res.rttMs !== undefined ? ` (${res.rttMs} ms)` : ""}${res.rejoined ? " — rejoined" : ""}`
+            )
+          } catch (err) {
+            this.showError(err instanceof Error ? err.message : String(err))
+          }
+        }}
+        @invite-user=${(e: CustomEvent<{ roomJid: string; userJid: string; direct?: boolean }>) => {
+          if (e.detail.direct) {
+            this.mucPlugin.sendDirectInvite(e.detail.roomJid, e.detail.userJid)
+            this.showToast(`Sent direct XEP-0249 invite to ${e.detail.userJid}`)
+          } else {
+            this.mucPlugin.inviteUser(e.detail.roomJid, e.detail.userJid)
+            this.showToast(`Invited ${e.detail.userJid} to ${e.detail.roomJid}`)
+          }
         }}
         @leave-room=${(e: CustomEvent<string>) => {
           this.mucPlugin.leaveRoom(e.detail)

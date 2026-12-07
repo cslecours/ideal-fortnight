@@ -189,7 +189,13 @@ export class ChatComposer extends LitElement {
 
   @state() private text = ""
   @state() private showOptions = false
-  @state() private options: ComposerOptions = { noStore: false, noCopy: false, privateCarbon: false }
+  @state() private options: ComposerOptions = {
+    noStore: false,
+    noCopy: false,
+    privateCarbon: false,
+    unstyled: false,
+    encryptFile: false,
+  }
   @property({ type: Boolean, reflect: true }) dragging = false
 
   @query("textarea") private textareaEl?: HTMLTextAreaElement
@@ -297,11 +303,21 @@ export class ChatComposer extends LitElement {
     void this.updateComplete.then(() => this.resizeTextarea())
   }
 
+  private emitUpload(file: File) {
+    this.dispatchEvent(
+      new CustomEvent<{ file: File; encrypt: boolean }>("upload-file", {
+        detail: { file, encrypt: this.options.encryptFile },
+        bubbles: true,
+        composed: true,
+      })
+    )
+  }
+
   private handleFileChange(e: Event) {
     const input = e.target as HTMLInputElement
     const file = input.files?.[0]
     if (file) {
-      this.dispatchEvent(new CustomEvent<File>("upload-file", { detail: file, bubbles: true, composed: true }))
+      this.emitUpload(file)
       input.value = ""
     }
   }
@@ -310,7 +326,7 @@ export class ChatComposer extends LitElement {
     const file = Array.from(e.clipboardData?.files ?? [])[0]
     if (file && !this.disabled && !this.uploading) {
       e.preventDefault()
-      this.dispatchEvent(new CustomEvent<File>("upload-file", { detail: file, bubbles: true, composed: true }))
+      this.emitUpload(file)
     }
   }
 
@@ -330,12 +346,13 @@ export class ChatComposer extends LitElement {
     this.dragging = false
     const file = e.dataTransfer?.files?.[0]
     if (file && !this.disabled && !this.uploading) {
-      this.dispatchEvent(new CustomEvent<File>("upload-file", { detail: file, bubbles: true, composed: true }))
+      this.emitUpload(file)
     }
   }
 
   render() {
-    const hasCustomOptions = this.options.noStore || this.options.noCopy || this.options.privateCarbon
+    const hasCustomOptions =
+      this.options.noStore || this.options.noCopy || this.options.privateCarbon || this.options.unstyled || this.options.encryptFile
 
     return html`
       <div
@@ -403,6 +420,26 @@ export class ChatComposer extends LitElement {
                       }}
                     />
                     no-copy
+                  </label>
+                  <label title="Attach XEP-0393 <unstyled/> to disable formatting">
+                    <input
+                      type="checkbox"
+                      .checked=${this.options.unstyled}
+                      @change=${(e: Event) => {
+                        this.options = { ...this.options, unstyled: (e.target as HTMLInputElement).checked }
+                      }}
+                    />
+                    unstyled (XEP-0393)
+                  </label>
+                  <label title="Encrypt uploaded files with AES-256-GCM (XEP-0448 ESFS)">
+                    <input
+                      type="checkbox"
+                      .checked=${this.options.encryptFile}
+                      @change=${(e: Event) => {
+                        this.options = { ...this.options, encryptFile: (e.target as HTMLInputElement).checked }
+                      }}
+                    />
+                    🔒 encrypt upload (ESFS)
                   </label>
                   ${
                     !this.isGroupchat

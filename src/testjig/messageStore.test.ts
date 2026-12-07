@@ -152,4 +152,59 @@ describe("testjig messageStore", () => {
     list = applyDeliveryStatus(list, "m-2", "delivered")
     expect(list[1].deliveryStatus).toBe("displayed")
   })
+
+  it("handles XEP-0421 occupant-id corrections across nick changes, XEP-0425 moderation, XEP-0447 SFS, and XEP-0393 unstyled", () => {
+    const mucCtx = {
+      ownJid: "alice@example.com/web",
+      archiveJid: "room@conference.example.com",
+      isGroupchat: true,
+      ownNick: "alice",
+    }
+
+    const msg = parseXml(
+      `<message xmlns="jabber:client" id="g-1" from="room@conference.example.com/bob" type="groupchat">
+        <body>*raw*</body>
+        <unstyled xmlns="urn:xmpp:styling:0"/>
+        <stanza-id xmlns="urn:xmpp:sid:0" by="room@conference.example.com" id="sid-1"/>
+        <occupant-id xmlns="urn:xmpp:occupant-id:0" id="occ-bob"/>
+        <file-sharing xmlns="urn:xmpp:sfs:0" disposition="attachment">
+          <file xmlns="urn:xmpp:file:metadata:0"><name>report.pdf</name><media-type>application/pdf</media-type><size>1024</size></file>
+          <sources><url-data xmlns="http://jabber.org/protocol/url-data" target="https://files.example/report.pdf"/></sources>
+        </file-sharing>
+      </message>`
+    )
+
+    let list = ingestMessageElement([], msg, mucCtx)
+    expect(list).toHaveLength(1)
+    expect(list[0].occupantId).toBe("occ-bob")
+    expect(list[0].unstyled).toBe(true)
+    expect(list[0].attachments?.[0]?.file.name).toBe("report.pdf")
+
+    // Correction after Bob changed nick still succeeds because occupant-id matches
+    const nickChangedEdit = parseXml(
+      `<message xmlns="jabber:client" id="g-2" from="room@conference.example.com/bobby" type="groupchat">
+        <body>*edited*</body>
+        <replace xmlns="urn:xmpp:message-correct:0" id="g-1"/>
+        <occupant-id xmlns="urn:xmpp:occupant-id:0" id="occ-bob"/>
+      </message>`
+    )
+    list = ingestMessageElement(list, nickChangedEdit, mucCtx)
+    expect(list[0].body).toBe("*edited*")
+    expect(list[0].edited).toBe(true)
+
+    // XEP-0425 moderation broadcast from bare room JID retracts message with moderator info
+    const moderation = parseXml(
+      `<message xmlns="jabber:client" from="room@conference.example.com" type="groupchat">
+        <retract xmlns="urn:xmpp:message-retract:1" id="sid-1">
+          <moderated xmlns="urn:xmpp:message-moderate:1" by="room@conference.example.com/mod"/>
+          <reason>Off-topic</reason>
+        </retract>
+      </message>`
+    )
+    list = ingestMessageElement(list, moderation, mucCtx)
+    expect(list[0].retracted).toBe(true)
+    expect(list[0].attachments).toBeUndefined()
+    expect(list[0].moderatedBy).toBe("room@conference.example.com/mod")
+    expect(list[0].moderationReason).toBe("Off-topic")
+  })
 })

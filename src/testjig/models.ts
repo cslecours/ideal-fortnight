@@ -1,4 +1,4 @@
-import type { ChatState, MessageProcessingHint, OobData, RosterItem } from "../lib/index"
+import type { ChatState, FileSharingAttachment, MessageProcessingHint, OobData, RosterItem } from "../lib/index"
 
 export interface AuthProfile {
   url: string
@@ -30,12 +30,20 @@ export interface ChatMessageItem {
   to?: string
   /** Display author (MUC nick for groupchat, or roster name / bare JID for 1:1). */
   authorLabel?: string
+  /** XEP-0421 anonymous unique occupant ID for MUC messages. */
+  occupantId?: string
   isGroupchat: boolean
   isFromMe: boolean
   body: string
+  /** XEP-0393 `<unstyled/>` opt-out flag. */
+  unstyled?: boolean
   edited?: boolean
   retracted?: boolean
   retractedAt?: Date
+  /** XEP-0425 moderator JID when retracted by a MUC moderator. */
+  moderatedBy?: string
+  /** XEP-0425 moderation reason text. */
+  moderationReason?: string
   /** XEP-0461 reply target info. */
   replyTo?: {
     id: string
@@ -43,6 +51,8 @@ export interface ChatMessageItem {
   }
   /** XEP-0066 Out of Band Data attachment. */
   oob?: OobData
+  /** XEP-0446 / 0447 / 0448 Stateless & Encrypted File Sharing attachments. */
+  attachments?: FileSharingAttachment[]
   /** XEP-0444 reactions mapped by normalized sender key -> emojis chosen by that sender. */
   reactionsBySender: Record<string, string[]>
   /** XEP-0333 / XEP-0184 delivery/read status for outgoing messages. */
@@ -106,10 +116,19 @@ export interface SmSummary {
   resumedCount: number
 }
 
+export interface PendingDirectInvite {
+  roomJid: string
+  from?: string
+  reason?: string
+  password?: string
+}
+
 export interface ComposerOptions {
   noStore: boolean
   noCopy: boolean
   privateCarbon: boolean
+  unstyled: boolean
+  encryptFile: boolean
 }
 
 export type ActiveMainView = "conversation" | "inspector"

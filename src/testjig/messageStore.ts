@@ -3,12 +3,15 @@ import {
   getResourceFromJid,
   getTrustedStanzaId,
   isElement,
+  isUnstyledMessage,
   isValidCorrectionSender,
   Namespaces,
   parseDelay,
   parseFallbacks,
+  parseFileSharing,
   parseHints,
   parseMessageCorrection,
+  parseOccupantId,
   parseOob,
   parseReactions,
   parseReply,
@@ -96,7 +99,7 @@ export function ingestMessageElement(messages: ChatMessageItem[], message: Eleme
     return next
   }
 
-  // 2. Check XEP-0424 Retraction (live `<retract/>` or MAM `<retracted/>` tombstone)
+  // 2. Check XEP-0424 Retraction & XEP-0425 Moderated Retraction (live `<retract/>` or MAM `<retracted/>` tombstone)
   const retraction = parseRetraction(message)
   if (retraction && !retraction.isTombstone) {
     const idx = findMessageById(messages, retraction.id)
@@ -105,7 +108,17 @@ export function ingestMessageElement(messages: ChatMessageItem[], message: Eleme
     }
     const target = messages[idx]
     const retractFrom = retraction.from ?? from
-    if (!isValidCorrectionSender(target.from, retractFrom, { isGroupchat: ctx.isGroupchat })) {
+    const retractOccupantId = parseOccupantId(message)
+    const isBareRoomModeration = Boolean(ctx.isGroupchat && retraction.moderated && !getResourceFromJid(retractFrom))
+
+    if (
+      !isBareRoomModeration &&
+      !isValidCorrectionSender(target.from, retractFrom, {
+        isGroupchat: ctx.isGroupchat,
+        originalOccupantId: target.occupantId,
+        correctionOccupantId: retractOccupantId,
+      })
+    ) {
       return messages
     }
     const next = messages.slice()
@@ -113,20 +126,30 @@ export function ingestMessageElement(messages: ChatMessageItem[], message: Eleme
       ...target,
       body: "",
       oob: undefined,
+      attachments: undefined,
       retracted: true,
       retractedAt: ctx.delayStamp ?? parseDelay(message)?.stamp ?? new Date(),
+      ...(retraction.moderated ? { moderatedBy: retraction.moderated.by ?? getBareJidFromJid(retractFrom) } : {}),
+      ...(retraction.reason !== undefined ? { moderationReason: retraction.reason } : {}),
     }
     return next
   }
 
-  // 3. Check XEP-0308 Last Message Correction
+  // 3. Check XEP-0308 Last Message Correction (with XEP-0421 occupant-id support)
   const correction = parseMessageCorrection(message)
   if (correction && correction.body !== undefined) {
     const idx = findMessageById(messages, correction.replaceId)
     if (idx !== -1) {
       const target = messages[idx]
       const correctionFrom = correction.from ?? from
-      if (!isValidCorrectionSender(target.from, correctionFrom, { isGroupchat: ctx.isGroupchat })) {
+      const correctionOccupantId = parseOccupantId(message)
+      if (
+        !isValidCorrectionSender(target.from, correctionFrom, {
+          isGroupchat: ctx.isGroupchat,
+          originalOccupantId: target.occupantId,
+          correctionOccupantId,
+        })
+      ) {
         return messages
       }
       const fallbacks = parseFallbacks(message)
@@ -148,13 +171,15 @@ export function ingestMessageElement(messages: ChatMessageItem[], message: Eleme
   const { originId } = parseStanzaIds(message)
   const trustedStanzaId = getTrustedStanzaId(message, ctx.archiveJid) ?? ctx.archiveId
   const primaryId = originId ?? trustedStanzaId ?? stanzaAttrId ?? crypto.randomUUID()
+  const occupantId = ctx.isGroupchat ? parseOccupantId(message) : undefined
 
   const bodyEl = Array.from(message.childNodes).find((n): n is Element => isElement(n) && n.tagName === "body")
   const rawBody = bodyEl?.textContent ?? undefined
   const oob = parseOob(message)
+  const attachments = parseFileSharing(message)
   const isTombstone = Boolean(retraction?.isTombstone)
 
-  if (!rawBody && !oob && !isTombstone) {
+  if (!rawBody && !oob && attachments.length === 0 && !isTombstone) {
     return messages
   }
 
@@ -171,6 +196,7 @@ export function ingestMessageElement(messages: ChatMessageItem[], message: Eleme
   const stamp = ctx.delayStamp ?? parseDelay(message)?.stamp ?? new Date()
   const hints = parseHints(message)
   const isPrivate = hasPrivateCarbonElement(message)
+  const unstyled = isUnstyledMessage(message)
   const authorLabel = ctx.isGroupchat ? (getResourceFromJid(from) ?? from) : undefined
 
   // Deduplicate by originId, trustedStanzaId, or stanzaAttrId
@@ -184,10 +210,15 @@ export function ingestMessageElement(messages: ChatMessageItem[], message: Eleme
       stanzaAttrId: existing.stanzaAttrId ?? stanzaAttrId,
       originId: existing.originId ?? originId,
       stanzaId: existing.stanzaId ?? trustedStanzaId,
+      occupantId: existing.occupantId ?? occupantId,
       oob: existing.oob ?? oob,
+      attachments: existing.attachments ?? (attachments.length > 0 ? attachments : undefined),
       replyTo: existing.replyTo ?? reply,
+      unstyled: existing.unstyled || unstyled,
       retracted: existing.retracted || isTombstone,
       retractedAt: existing.retractedAt ?? retraction?.stamp,
+      moderatedBy: existing.moderatedBy ?? (retraction?.moderated ? (retraction.moderated.by ?? ctx.archiveJid) : undefined),
+      moderationReason: existing.moderationReason ?? retraction?.reason,
       rawXml: existing.rawXml ?? ctx.rawXml,
     }
     const next = messages.slice()
@@ -204,13 +235,18 @@ export function ingestMessageElement(messages: ChatMessageItem[], message: Eleme
     from,
     to,
     authorLabel,
+    ...(occupantId ? { occupantId } : {}),
     isGroupchat: ctx.isGroupchat,
     isFromMe,
     body: cleanBody,
+    ...(unstyled ? { unstyled: true } : {}),
     retracted: isTombstone,
     retractedAt: retraction?.stamp,
+    ...(retraction?.moderated ? { moderatedBy: retraction.moderated.by ?? ctx.archiveJid } : {}),
+    ...(retraction?.reason !== undefined ? { moderationReason: retraction.reason } : {}),
     replyTo: reply,
     oob,
+    ...(attachments.length > 0 ? { attachments } : {}),
     reactionsBySender: {},
     deliveryStatus: isFromMe && !ctx.isGroupchat ? "sent" : undefined,
     hints: hints.length > 0 ? hints : undefined,

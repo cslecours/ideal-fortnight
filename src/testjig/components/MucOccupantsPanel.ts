@@ -1,6 +1,6 @@
 import { css, html, LitElement, nothing } from "lit"
 import { customElement, property, state } from "lit/decorators.js"
-import type { Bookmark, MucOccupant, MucRoomState } from "../../lib/index"
+import type { Bookmark, MucOccupant, MucRoomState, MucSelfPingResult } from "../../lib/index"
 import "./AvatarBadge"
 
 @customElement("muc-occupants-panel")
@@ -208,12 +208,15 @@ export class MucOccupantsPanel extends LitElement {
 
   @property({ attribute: false }) room?: MucRoomState
   @property({ attribute: false }) bookmark?: Bookmark
+  @property({ attribute: false }) lastSelfPing?: MucSelfPingResult
   @property({ type: String }) roomJid = ""
 
   @state() private subjectDraft = ""
   @state() private editingSubject = false
   @state() private nickDraft = ""
   @state() private inviteJid = ""
+  @state() private directInvite = true
+  @state() private autoRejoinSelfPing = true
 
   private emit(name: string, detail?: unknown) {
     this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }))
@@ -235,7 +238,13 @@ export class MucOccupantsPanel extends LitElement {
             <span>${occ.nick}${occ.isSelf ? " (you)" : ""}</span>
             ${badge ? html`<span class="role-pill ${badge}">${badge}</span>` : nothing}
           </div>
-          ${occ.status || occ.realJid ? html`<div class="occ-meta">${occ.status || occ.realJid}</div>` : nothing}
+          ${
+            occ.status || occ.realJid || occ.occupantId
+              ? html`<div class="occ-meta">
+                  ${[occ.status || occ.realJid, occ.occupantId ? `occ:${occ.occupantId.slice(0, 8)}` : ""].filter(Boolean).join(" · ")}
+                </div>`
+              : nothing
+          }
         </div>
       </div>
     `
@@ -247,7 +256,10 @@ export class MucOccupantsPanel extends LitElement {
 
     return html`
       <div class="section">
-        <div class="section-title">Room Details</div>
+        <div class="section-title">
+          <span>Room Details</span>
+          ${this.room?.supportsOccupantId ? html`<span class="role-pill moderator" title="XEP-0421 Occupant IDs">XEP-0421</span>` : nothing}
+        </div>
         <div class="room-jid">${this.roomJid}</div>
         ${
           this.editingSubject
@@ -360,14 +372,48 @@ export class MucOccupantsPanel extends LitElement {
               </div>
 
               <div class="section">
-                <div class="section-title">Invite User</div>
+                <div class="section-title">Self-Ping (XEP-0410)</div>
+                <div class="bookmark-row">
+                  <div class="bookmark-actions">
+                    <span>
+                      ${
+                        this.lastSelfPing
+                          ? `${this.lastSelfPing.status}${this.lastSelfPing.rttMs !== undefined ? ` (${this.lastSelfPing.rttMs} ms)` : ""}${this.lastSelfPing.rejoined ? " · rejoined" : ""}`
+                          : "Not checked"
+                      }
+                    </span>
+                    <button
+                      @click=${() =>
+                        this.emit("muc-self-ping", {
+                          roomJid: this.roomJid,
+                          autoRejoin: this.autoRejoinSelfPing,
+                        })}
+                    >
+                      Self-Ping
+                    </button>
+                  </div>
+                  <label class="checkbox-label">
+                    <input
+                      type="checkbox"
+                      .checked=${this.autoRejoinSelfPing}
+                      @change=${(e: Event) => {
+                        this.autoRejoinSelfPing = (e.target as HTMLInputElement).checked
+                      }}
+                    />
+                    Auto-rejoin if not joined
+                  </label>
+                </div>
+              </div>
+
+              <div class="section">
+                <div class="section-title">Invite User (${this.directInvite ? "XEP-0249 Direct" : "XEP-0045 Mediated"})</div>
                 <form
                   class="inline-form"
                   @submit=${(e: SubmitEvent) => {
                     e.preventDefault()
                     const jid = this.inviteJid.trim()
                     if (!jid) return
-                    this.emit("invite-user", { roomJid: this.roomJid, userJid: jid })
+                    this.emit("invite-user", { roomJid: this.roomJid, userJid: jid, direct: this.directInvite })
                     this.inviteJid = ""
                   }}
                 >
@@ -381,6 +427,16 @@ export class MucOccupantsPanel extends LitElement {
                   />
                   <button type="submit">Invite</button>
                 </form>
+                <label class="checkbox-label">
+                  <input
+                    type="checkbox"
+                    .checked=${this.directInvite}
+                    @change=${(e: Event) => {
+                      this.directInvite = (e.target as HTMLInputElement).checked
+                    }}
+                  />
+                  Direct invite (XEP-0249)
+                </label>
               </div>
             `
           : nothing

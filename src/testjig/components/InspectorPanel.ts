@@ -1,13 +1,23 @@
 import { css, html, LitElement, nothing } from "lit"
 import { customElement, property, state } from "lit/decorators.js"
 import {
+  type AdHocCommandResponse,
+  type AdHocCommandsPlugin,
+  buildSubmitForm,
   type ClientState,
   createElement,
+  type DiscoItem,
   type DiscoPlugin,
+  type MdsDisplayedEntry,
   type PubSubPlugin,
+  type PushRegistration,
   parseXml,
+  type RegistrationPlugin,
+  type RegistrationRequirements,
   render as renderXml,
   type UploadServiceInfo,
+  type VCard,
+  type VCard4,
   type XMPPConnection,
 } from "../../lib/index"
 import { prettyPrintXml, serializeElement } from "../messageStore"
@@ -363,6 +373,8 @@ export class InspectorPanel extends LitElement {
   @property({ attribute: false }) connection?: XMPPConnection
   @property({ attribute: false }) disco?: DiscoPlugin
   @property({ attribute: false }) pubsub?: PubSubPlugin
+  @property({ attribute: false }) adHocCommands?: AdHocCommandsPlugin
+  @property({ attribute: false }) registration?: RegistrationPlugin
 
   @property({ attribute: false }) smSummary: SmSummary = {
     enabled: false,
@@ -378,10 +390,18 @@ export class InspectorPanel extends LitElement {
 
   @property({ type: Boolean }) csiSupported = false
   @property({ type: String }) csiState: ClientState = "active"
+  @property({ attribute: false }) idleSince?: Date
 
   @property({ attribute: false }) blocklist: string[] = []
   @property({ type: String }) ownAvatarUrl = ""
+  @property({ type: String }) ownAvatarHash = ""
   @property({ type: String }) ownJid = ""
+  @property({ type: String }) ownNickname = ""
+  @property({ attribute: false }) ownVCard4?: VCard4
+  @property({ attribute: false }) ownVCard?: VCard
+  @property({ attribute: false }) mdsEntries: MdsDisplayedEntry[] = []
+  @property({ type: Boolean }) pushSupported?: boolean
+  @property({ attribute: false }) pushRegistration?: PushRegistration
   @property({ attribute: false }) uploadService?: UploadServiceInfo
 
   @property({ attribute: false }) xmlLogs: XmlLogEntry[] = []
@@ -393,6 +413,35 @@ export class InspectorPanel extends LitElement {
   @state() private xmlFilterDir: "all" | "in" | "out" = "all"
   @state() private xmlSearch = ""
 
+  // Profile / Nickname / vCard4 / vCard drafts
+  @state() private nickDraft = ""
+  @state() private vc4Fn = ""
+  @state() private vc4Email = ""
+  @state() private vc4Role = ""
+  @state() private vc4Org = ""
+  @state() private vcFn = ""
+  @state() private vcEmail = ""
+
+  // XEP-0357 Push Notifications drafts
+  @state() private pushServiceJid = ""
+  @state() private pushNode = ""
+  @state() private pushSecret = ""
+
+  // XEP-0050 Ad-Hoc Commands state
+  @state() private cmdTarget = ""
+  @state() private cmdList: DiscoItem[] = []
+  @state() private cmdResponse?: AdHocCommandResponse
+  @state() private cmdFormValues: Record<string, string> = {}
+  @state() private cmdBusy = false
+  @state() private cmdError = ""
+
+  // XEP-0077 Registration state
+  @state() private regTarget = ""
+  @state() private regInfo?: RegistrationRequirements
+  @state() private regNewPassword = ""
+  @state() private regOutput = ""
+  @state() private regBusy = false
+
   // PubSub explorer state
   @state() private psNode = "urn:xmpp:bookmarks:1"
   @state() private psTo = ""
@@ -400,6 +449,119 @@ export class InspectorPanel extends LitElement {
   @state() private psPayloadXml = '<note xmlns="urn:example:test">Hello from Ideal Fortnight</note>'
   @state() private psOutput = ""
   @state() private psBusy = false
+
+  protected willUpdate(changed: Map<string, unknown>): void {
+    if (changed.has("ownNickname") && !this.nickDraft) {
+      this.nickDraft = this.ownNickname
+    }
+    if (changed.has("ownVCard4") && this.ownVCard4) {
+      this.vc4Fn = this.ownVCard4.fn ?? ""
+      this.vc4Email = this.ownVCard4.emails?.[0] ?? ""
+      this.vc4Role = this.ownVCard4.role ?? ""
+      this.vc4Org = this.ownVCard4.org ?? ""
+    }
+    if (changed.has("ownVCard") && this.ownVCard) {
+      this.vcFn = this.ownVCard.fn ?? ""
+      this.vcEmail = this.ownVCard.email ?? ""
+    }
+  }
+
+  private async runListCommands() {
+    if (!this.adHocCommands) return
+    const target = this.cmdTarget.trim() || this.connection?.context.domain || ""
+    if (!target) return
+    this.cmdBusy = true
+    this.cmdError = ""
+    try {
+      this.cmdList = await this.adHocCommands.listCommands(target)
+      if (this.cmdList.length === 0) {
+        this.cmdError = `No Ad-Hoc Commands advertised on ${target}`
+      }
+    } catch (err) {
+      this.cmdError = err instanceof Error ? err.message : String(err)
+    } finally {
+      this.cmdBusy = false
+    }
+  }
+
+  private seedCommandForm(resp: AdHocCommandResponse) {
+    const vals: Record<string, string> = {}
+    const form = resp.forms[0]
+    if (form) {
+      for (const f of form.fields) {
+        if (f.var && f.var !== "FORM_TYPE") {
+          vals[f.var] = f.values[0] ?? ""
+        }
+      }
+    }
+    this.cmdFormValues = vals
+  }
+
+  private async runExecuteCommand(node: string, action: "execute" | "next" | "prev" | "complete" | "cancel" = "execute") {
+    if (!this.adHocCommands) return
+    const target = this.cmdTarget.trim() || this.connection?.context.domain || ""
+    if (!target) return
+    this.cmdBusy = true
+    this.cmdError = ""
+    try {
+      let resp: AdHocCommandResponse
+      if (action === "execute") {
+        resp = await this.adHocCommands.executeCommand(target, node)
+      } else if (this.cmdResponse) {
+        if (action === "cancel") {
+          resp = await this.adHocCommands.cancelCommand(target, this.cmdResponse)
+        } else {
+          const formType = this.cmdResponse.forms[0]?.formType
+          const formEl = formType ? buildSubmitForm(formType, this.cmdFormValues) : undefined
+          resp =
+            action === "next"
+              ? await this.adHocCommands.nextStage(target, this.cmdResponse, formEl)
+              : action === "prev"
+                ? await this.adHocCommands.prevStage(target, this.cmdResponse, formEl)
+                : await this.adHocCommands.completeCommand(target, this.cmdResponse, formEl)
+        }
+      } else {
+        return
+      }
+      this.cmdResponse = resp
+      this.seedCommandForm(resp)
+    } catch (err) {
+      this.cmdError = err instanceof Error ? err.message : String(err)
+    } finally {
+      this.cmdBusy = false
+    }
+  }
+
+  private async runQueryRegistration() {
+    if (!this.registration) return
+    this.regBusy = true
+    this.regOutput = ""
+    try {
+      const target = this.regTarget.trim() || this.connection?.context.domain || undefined
+      this.regInfo = await this.registration.getRegistrationInfo(target)
+      this.regOutput = `Fields: ${this.regInfo.fields.join(", ") || "(none)"}${this.regInfo.registered ? " (already registered)" : ""}`
+    } catch (err) {
+      this.regOutput = `Error: ${err instanceof Error ? err.message : String(err)}`
+    } finally {
+      this.regBusy = false
+    }
+  }
+
+  private async runChangePassword() {
+    if (!this.registration || !this.regNewPassword.trim() || !this.ownJid) return
+    this.regBusy = true
+    this.regOutput = ""
+    try {
+      const username = this.ownJid.split("@")[0]
+      await this.registration.changePassword(username, this.regNewPassword, this.regTarget.trim() || undefined)
+      this.regNewPassword = ""
+      this.regOutput = `Password changed for ${username}`
+    } catch (err) {
+      this.regOutput = `Error: ${err instanceof Error ? err.message : String(err)}`
+    } finally {
+      this.regBusy = false
+    }
+  }
 
   private emit(name: string, detail?: unknown) {
     this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }))
@@ -539,6 +701,8 @@ export class InspectorPanel extends LitElement {
             <span class="kv-val">${this.csiState}</span>
             <span class="kv-key">Tab Visibility</span>
             <span class="kv-val">auto-bound</span>
+            <span class="kv-key">Idle (XEP-0319)</span>
+            <span class="kv-val">${this.idleSince ? this.idleSince.toLocaleTimeString() : "active"}</span>
           </div>
           <div class="row">
             <button
@@ -554,6 +718,9 @@ export class InspectorPanel extends LitElement {
               @click=${() => this.emit("csi-set", "inactive")}
             >
               Set Inactive
+            </button>
+            <button ?disabled=${!this.connected} @click=${() => this.emit("toggle-idle")}>
+              ${this.idleSince ? "Clear Idle" : "Set Idle"}
             </button>
           </div>
         </div>
@@ -673,6 +840,393 @@ export class InspectorPanel extends LitElement {
             }
           </div>
         </div>
+
+        <!-- XEP-0172 PEP User Nickname -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">PEP User Nickname</span>
+            <span class="xep-tag">XEP-0172</span>
+          </div>
+          <div class="kv-grid">
+            <span class="kv-key">Current Nick</span>
+            <span class="kv-val">${this.ownNickname || "(unset)"}</span>
+          </div>
+          <form
+            class="row"
+            @submit=${(e: SubmitEvent) => {
+              e.preventDefault()
+              if (this.nickDraft.trim()) {
+                this.emit("set-nickname", this.nickDraft.trim())
+              }
+            }}
+          >
+            <input
+              style="flex: 1;"
+              type="text"
+              placeholder="Display nickname…"
+              .value=${this.nickDraft}
+              @input=${(e: Event) => {
+                this.nickDraft = (e.target as HTMLInputElement).value
+              }}
+            />
+            <button type="submit" class="primary" ?disabled=${!this.connected || !this.nickDraft.trim()}>Publish</button>
+          </form>
+          <div class="row">
+            <button ?disabled=${!this.connected} @click=${() => this.emit("fetch-nickname")}>Fetch</button>
+            <button class="danger" ?disabled=${!this.connected || !this.ownNickname} @click=${() => this.emit("clear-nickname")}>
+              Clear
+            </button>
+          </div>
+        </div>
+
+        <!-- XEP-0292 PEP vCard4 Profile -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">vCard4 Profile (PEP)</span>
+            <span class="xep-tag">XEP-0292</span>
+          </div>
+          <div class="row">
+            <input
+              style="flex: 1;"
+              type="text"
+              placeholder="Full Name (fn)"
+              .value=${this.vc4Fn}
+              @input=${(e: Event) => {
+                this.vc4Fn = (e.target as HTMLInputElement).value
+              }}
+            />
+            <input
+              style="flex: 1;"
+              type="email"
+              placeholder="Email"
+              .value=${this.vc4Email}
+              @input=${(e: Event) => {
+                this.vc4Email = (e.target as HTMLInputElement).value
+              }}
+            />
+          </div>
+          <div class="row">
+            <input
+              style="flex: 1;"
+              type="text"
+              placeholder="Role"
+              .value=${this.vc4Role}
+              @input=${(e: Event) => {
+                this.vc4Role = (e.target as HTMLInputElement).value
+              }}
+            />
+            <input
+              style="flex: 1;"
+              type="text"
+              placeholder="Organization"
+              .value=${this.vc4Org}
+              @input=${(e: Event) => {
+                this.vc4Org = (e.target as HTMLInputElement).value
+              }}
+            />
+          </div>
+          <div class="row">
+            <button ?disabled=${!this.connected} @click=${() => this.emit("fetch-vcard4")}>Fetch</button>
+            <button
+              class="primary"
+              ?disabled=${!this.connected}
+              @click=${() =>
+                this.emit("save-vcard4", {
+                  ...(this.vc4Fn.trim() ? { fn: this.vc4Fn.trim() } : {}),
+                  ...(this.vc4Email.trim() ? { emails: [this.vc4Email.trim()] } : {}),
+                  ...(this.vc4Role.trim() ? { role: this.vc4Role.trim() } : {}),
+                  ...(this.vc4Org.trim() ? { org: this.vc4Org.trim() } : {}),
+                })}
+            >
+              Publish
+            </button>
+            <button class="danger" ?disabled=${!this.connected} @click=${() => this.emit("clear-vcard4")}>Clear</button>
+          </div>
+        </div>
+
+        <!-- XEP-0054 / 0153 vCard-Temp & Avatar Hash -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">vCard-Temp & Avatar Hash</span>
+            <span class="xep-tag">XEP-0054 / 0153</span>
+          </div>
+          <div class="kv-grid">
+            <span class="kv-key">SHA-1 Photo Hash</span>
+            <span class="kv-val">${this.ownAvatarHash || "—"}</span>
+          </div>
+          <div class="row">
+            <input
+              style="flex: 1;"
+              type="text"
+              placeholder="Full Name (FN)"
+              .value=${this.vcFn}
+              @input=${(e: Event) => {
+                this.vcFn = (e.target as HTMLInputElement).value
+              }}
+            />
+            <input
+              style="flex: 1;"
+              type="email"
+              placeholder="Email"
+              .value=${this.vcEmail}
+              @input=${(e: Event) => {
+                this.vcEmail = (e.target as HTMLInputElement).value
+              }}
+            />
+          </div>
+          <div class="row">
+            <button ?disabled=${!this.connected} @click=${() => this.emit("fetch-vcard")}>Fetch vCard</button>
+            <button
+              class="primary"
+              ?disabled=${!this.connected}
+              @click=${() =>
+                this.emit("save-vcard", {
+                  ...(this.vcFn.trim() ? { fn: this.vcFn.trim() } : {}),
+                  ...(this.vcEmail.trim() ? { email: this.vcEmail.trim() } : {}),
+                })}
+            >
+              Save vCard
+            </button>
+            <button ?disabled=${!this.connected} @click=${() => this.emit("broadcast-vcard-avatar")}>Broadcast XEP-0153</button>
+          </div>
+        </div>
+
+        <!-- XEP-0490 Message Displayed Sync (MDS) -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Message Displayed Sync</span>
+            <span class="xep-tag">XEP-0490</span>
+          </div>
+          <div class="row">
+            <button class="primary" ?disabled=${!this.connected} @click=${() => this.emit("fetch-mds")}>Sync Read State</button>
+            <span class="status-pill ${this.mdsEntries.length > 0 ? "ok" : "muted"}">${this.mdsEntries.length} chat(s)</span>
+          </div>
+          <div class="list-items">
+            ${
+              this.mdsEntries.length > 0
+                ? this.mdsEntries.map(
+                    (entry) => html`
+                      <div class="list-row">
+                        <span title=${`by: ${entry.by}`}>${entry.chatJid} → ${entry.stanzaId.slice(0, 12)}</span>
+                        <button @click=${() => this.emit("clear-mds", entry.chatJid)}>Clear</button>
+                      </div>
+                    `
+                  )
+                : html`<div class="muted">No synced read markers yet</div>`
+            }
+          </div>
+        </div>
+
+        <!-- XEP-0357 Push Notifications -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Push Notifications</span>
+            <span class="xep-tag">XEP-0357</span>
+          </div>
+          <div class="row">
+            <span class="status-pill ${this.pushSupported ? "ok" : "muted"}">
+              Server: ${this.pushSupported === undefined ? "unchecked" : this.pushSupported ? "supported" : "unsupported"}
+            </span>
+            <span class="status-pill ${this.pushRegistration ? "ok" : "muted"}">
+              ${this.pushRegistration ? `Active (${this.pushRegistration.node})` : "Disabled"}
+            </span>
+          </div>
+          <div class="row">
+            <input
+              class="mono"
+              style="flex: 1;"
+              type="text"
+              placeholder="Push service JID (e.g. push.example.com)"
+              .value=${this.pushServiceJid}
+              @input=${(e: Event) => {
+                this.pushServiceJid = (e.target as HTMLInputElement).value
+              }}
+            />
+          </div>
+          <div class="row">
+            <input
+              class="mono"
+              style="flex: 1;"
+              type="text"
+              placeholder="Node ID"
+              .value=${this.pushNode}
+              @input=${(e: Event) => {
+                this.pushNode = (e.target as HTMLInputElement).value
+              }}
+            />
+            <input
+              class="mono"
+              style="flex: 1;"
+              type="text"
+              placeholder="Secret (optional)"
+              .value=${this.pushSecret}
+              @input=${(e: Event) => {
+                this.pushSecret = (e.target as HTMLInputElement).value
+              }}
+            />
+          </div>
+          <div class="row">
+            <button ?disabled=${!this.connected} @click=${() => this.emit("check-push-support")}>Check Support</button>
+            <button
+              class="primary"
+              ?disabled=${!this.connected || !this.pushServiceJid.trim() || !this.pushNode.trim()}
+              @click=${() =>
+                this.emit("enable-push", {
+                  jid: this.pushServiceJid.trim(),
+                  node: this.pushNode.trim(),
+                  ...(this.pushSecret.trim() ? { secret: this.pushSecret.trim() } : {}),
+                })}
+            >
+              Enable
+            </button>
+            <button class="danger" ?disabled=${!this.connected || !this.pushRegistration} @click=${() => this.emit("disable-push")}>
+              Disable
+            </button>
+          </div>
+        </div>
+
+        <!-- XEP-0050 Ad-Hoc Commands -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Ad-Hoc Commands</span>
+            <span class="xep-tag">XEP-0050</span>
+          </div>
+          <div class="row">
+            <input
+              class="mono"
+              style="flex: 1;"
+              type="text"
+              placeholder="Target JID (blank = server domain)"
+              .value=${this.cmdTarget}
+              @input=${(e: Event) => {
+                this.cmdTarget = (e.target as HTMLInputElement).value
+              }}
+            />
+            <button class="primary" ?disabled=${!this.connected || this.cmdBusy} @click=${() => void this.runListCommands()}>
+              List
+            </button>
+          </div>
+          ${this.cmdError ? html`<div class="muted" style="color: var(--danger);">${this.cmdError}</div>` : nothing}
+          ${
+            this.cmdList.length > 0
+              ? html`
+                  <div class="list-items">
+                    ${this.cmdList.map(
+                      (item) => html`
+                        <div class="list-row">
+                          <span title=${item.node ?? ""}>${item.name || item.node}</span>
+                          <button ?disabled=${this.cmdBusy || !item.node} @click=${() => item.node && void this.runExecuteCommand(item.node)}>
+                            Run
+                          </button>
+                        </div>
+                      `
+                    )}
+                  </div>
+                `
+              : nothing
+          }
+          ${
+            this.cmdResponse
+              ? html`
+                  <div class="kv-grid">
+                    <span class="kv-key">Node / Status</span>
+                    <span class="kv-val">${this.cmdResponse.node} · ${this.cmdResponse.status}</span>
+                  </div>
+                  ${this.cmdResponse.notes.map((n) => html`<div class="muted">[${n.type}] ${n.text}</div>`)}
+                  ${this.cmdResponse.forms[0]?.fields
+                    .filter((f) => f.var && f.var !== "FORM_TYPE" && f.type !== "hidden")
+                    .map(
+                      (f) => html`
+                        <div class="row">
+                          <span class="kv-key" style="min-width: 90px;">${f.label || f.var}</span>
+                          <input
+                            style="flex: 1;"
+                            type="text"
+                            .value=${this.cmdFormValues[f.var ?? ""] ?? ""}
+                            @input=${(e: Event) => {
+                              if (!f.var) return
+                              this.cmdFormValues = { ...this.cmdFormValues, [f.var]: (e.target as HTMLInputElement).value }
+                            }}
+                          />
+                        </div>
+                      `
+                    )}
+                  ${
+                    this.cmdResponse.status === "executing"
+                      ? html`
+                          <div class="row">
+                            <button
+                              class="primary"
+                              ?disabled=${this.cmdBusy}
+                              @click=${() => this.cmdResponse && void this.runExecuteCommand(this.cmdResponse.node, "complete")}
+                            >
+                              Complete
+                            </button>
+                            <button
+                              ?disabled=${this.cmdBusy}
+                              @click=${() => this.cmdResponse && void this.runExecuteCommand(this.cmdResponse.node, "next")}
+                            >
+                              Next
+                            </button>
+                            <button
+                              class="danger"
+                              ?disabled=${this.cmdBusy}
+                              @click=${() => this.cmdResponse && void this.runExecuteCommand(this.cmdResponse.node, "cancel")}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        `
+                      : nothing
+                  }
+                `
+              : nothing
+          }
+        </div>
+
+        <!-- XEP-0077 In-Band Registration -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">In-Band Registration</span>
+            <span class="xep-tag">XEP-0077</span>
+          </div>
+          <div class="row">
+            <input
+              class="mono"
+              style="flex: 1;"
+              type="text"
+              placeholder="Service JID (blank = server domain)"
+              .value=${this.regTarget}
+              @input=${(e: Event) => {
+                this.regTarget = (e.target as HTMLInputElement).value
+              }}
+            />
+            <button ?disabled=${!this.connected || this.regBusy} @click=${() => void this.runQueryRegistration()}>Query Info</button>
+          </div>
+          <form
+            class="row"
+            @submit=${(e: SubmitEvent) => {
+              e.preventDefault()
+              void this.runChangePassword()
+            }}
+          >
+            <input
+              style="flex: 1;"
+              type="password"
+              placeholder="New password…"
+              .value=${this.regNewPassword}
+              @input=${(e: Event) => {
+                this.regNewPassword = (e.target as HTMLInputElement).value
+              }}
+            />
+            <button type="submit" class="primary" ?disabled=${!this.connected || this.regBusy || !this.regNewPassword.trim()}>
+              Change Password
+            </button>
+          </form>
+          ${this.regInfo?.instructions ? html`<div class="muted">${this.regInfo.instructions}</div>` : nothing}
+          ${this.regInfo?.oobUrl ? html`<a class="muted" href=${this.regInfo.oobUrl} target="_blank" rel="noopener noreferrer">${this.regInfo.oobUrl}</a>` : nothing}
+          ${this.regOutput ? html`<div class="muted">${this.regOutput}</div>` : nothing}
+        </div>
       </div>
     `
   }
@@ -706,6 +1260,27 @@ export class InspectorPanel extends LitElement {
               }}
             >
               Avatar Data
+            </button>
+            <button
+              @click=${() => {
+                this.psNode = "http://jabber.org/protocol/nick"
+              }}
+            >
+              Nickname
+            </button>
+            <button
+              @click=${() => {
+                this.psNode = "urn:xmpp:vcard4"
+              }}
+            >
+              vCard4
+            </button>
+            <button
+              @click=${() => {
+                this.psNode = "urn:xmpp:mds:displayed:0"
+              }}
+            >
+              MDS Displayed
             </button>
           </div>
           <input

@@ -1,5 +1,12 @@
-import { css, html, LitElement, nothing } from "lit"
+import { css, html, LitElement, nothing, type TemplateResult } from "lit"
 import { customElement, property, state } from "lit/decorators.js"
+import {
+  type EncryptedFileSource,
+  type FileSharingAttachment,
+  parseMessageStyling,
+  type StylingBlock,
+  type StylingSpan,
+} from "../../lib/index"
 import type { ReactionChip } from "../messageStore"
 import type { ChatMessageItem } from "../models"
 import "./AvatarBadge"
@@ -116,6 +123,97 @@ export class ChatMessage extends LitElement {
 
     .body {
       white-space: pre-wrap;
+    }
+
+    .body p {
+      margin: 0;
+    }
+
+    .body blockquote {
+      margin: 0.25rem 0;
+      padding: 0.2rem 0.55rem;
+      border-left: 3px solid var(--accent);
+      background: var(--chat-bubble-quote-bg);
+      border-radius: 3px;
+      opacity: 0.92;
+    }
+
+    .row.mine .body blockquote {
+      border-left-color: var(--chat-bubble-mine-border);
+      background: var(--chat-bubble-mine-surface);
+    }
+
+    .body pre {
+      margin: 0.3rem 0;
+      padding: 0.45rem 0.6rem;
+      border-radius: var(--radius-sm);
+      background: var(--surface-0);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    .body code {
+      padding: 0.08rem 0.3rem;
+      border-radius: 4px;
+      background: var(--chat-badge-bg);
+      font-family: var(--font-mono);
+      font-size: 0.82em;
+    }
+
+    .sfs-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-top: 0.35rem;
+      padding: 0.42rem 0.62rem;
+      border-radius: var(--radius-sm);
+      background: var(--chat-bubble-quote-bg);
+      font-size: 0.8rem;
+    }
+
+    .row.mine .sfs-card {
+      background: var(--chat-bubble-mine-surface);
+      color: var(--chat-bubble-mine-text);
+    }
+
+    .sfs-meta {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .sfs-name {
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .sfs-sub {
+      font-size: 0.7rem;
+      opacity: 0.78;
+      font-family: var(--font-mono);
+    }
+
+    .sfs-btn {
+      border: 1px solid var(--border-strong);
+      background: var(--surface-1);
+      color: var(--text-primary);
+      border-radius: var(--radius-sm);
+      padding: 0.25rem 0.5rem;
+      font-size: 0.74rem;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+      text-decoration: none;
+    }
+
+    .sfs-btn:hover {
+      background: var(--surface-2);
     }
 
     .row.mine .bubble {
@@ -353,12 +451,91 @@ export class ChatMessage extends LitElement {
   @property({ type: String }) dateDivider = ""
   @property({ attribute: false }) replyTarget?: { author: string; snippet: string }
   @property({ attribute: false }) reactions: ReactionChip[] = []
+  @property({ type: Boolean }) canModerate = false
   @property({ type: Boolean, reflect: true }) highlighted = false
 
   @state() private pickerOpen = false
 
   private emit(name: string, detail?: unknown) {
     this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }))
+  }
+
+  private renderStyledSpans(spans: StylingSpan[]): TemplateResult[] {
+    return spans.map((span) => {
+      switch (span.type) {
+        case "strong":
+          return html`<strong>${this.renderStyledSpans(span.children)}</strong>`
+        case "emphasis":
+          return html`<em>${this.renderStyledSpans(span.children)}</em>`
+        case "strike":
+          return html`<del>${this.renderStyledSpans(span.children)}</del>`
+        case "pre":
+          return html`<code>${span.text}</code>`
+        default:
+          return html`${span.text}`
+      }
+    })
+  }
+
+  private renderStyledBlocks(blocks: StylingBlock[]): TemplateResult[] {
+    return blocks.map((block) => {
+      if (block.type === "preformatted") {
+        return html`<pre title=${block.info ? `Language: ${block.info}` : "Preformatted (XEP-0393)"}>${block.text}</pre>`
+      }
+      if (block.type === "quote") {
+        return html`<blockquote>${this.renderStyledBlocks(block.blocks)}</blockquote>`
+      }
+      return html`<p>${this.renderStyledSpans(block.spans)}</p>`
+    })
+  }
+
+  private renderSfsAttachments() {
+    const attachments = this.message.attachments
+    if (!attachments || attachments.length === 0 || this.message.retracted) return nothing
+
+    return attachments.map((att: FileSharingAttachment) => {
+      const name = att.file.name || (att.urls[0] ? filenameFromUrl(att.urls[0]) : "Attachment")
+      const sizeStr = att.file.size !== undefined ? `${(att.file.size / 1024).toFixed(1)} KB` : ""
+      const dims = att.file.width && att.file.height ? `${att.file.width}×${att.file.height}` : ""
+      const subParts = [att.file.mediaType, sizeStr, dims].filter(Boolean).join(" · ")
+      const encrypted: EncryptedFileSource | undefined = att.encryptedSources[0]
+
+      if (encrypted) {
+        return html`
+          <div class="sfs-card" title="Encrypted Stateless File Sharing (XEP-0448)">
+            <div class="sfs-meta">
+              <span class="sfs-name">🔒 ${name}</span>
+              <span class="sfs-sub">${subParts || "ESFS encrypted"}</span>
+            </div>
+            <button
+              class="sfs-btn"
+              @click=${() => this.emit("decrypt-esfs-attachment", { attachment: att, source: encrypted })}
+            >
+              Decrypt
+            </button>
+          </div>
+        `
+      }
+
+      const url = att.urls[0]
+      if (url && (att.file.mediaType?.startsWith("image/") || isImageUrl(url))) {
+        return html`
+          <a class="oob-image-link" href=${url} target="_blank" rel="noopener noreferrer" title=${`${name} (${subParts})`}>
+            <img class="oob-image" src=${url} alt=${att.file.desc || name} loading="lazy" />
+          </a>
+        `
+      }
+
+      return html`
+        <div class="sfs-card" title="Stateless File Sharing (XEP-0446 / 0447)">
+          <div class="sfs-meta">
+            <span class="sfs-name">📎 ${name}</span>
+            <span class="sfs-sub">${subParts || "XEP-0447 attachment"}</span>
+          </div>
+          ${url ? html`<a class="sfs-btn" href=${url} target="_blank" rel="noopener noreferrer">Open</a>` : nothing}
+        </div>
+      `
+    })
   }
 
   private renderDeliveryReceipt() {
@@ -400,7 +577,13 @@ export class ChatMessage extends LitElement {
     if (!m) return nothing
 
     const timeStr = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(m.stamp)
-    const showBody = !m.retracted && m.body && (!m.oob || m.body.trim() !== m.oob.url.trim())
+    const hasSfs = Boolean(m.attachments && m.attachments.length > 0)
+    const sfsUrls = new Set((m.attachments ?? []).flatMap((a) => [...a.urls, ...a.encryptedSources.flatMap((e) => e.urls)]))
+    const bodyIsRedundantUrl = Boolean(m.oob && m.body.trim() === m.oob.url.trim()) || (hasSfs && sfsUrls.has(m.body.trim()))
+    const showBody = !m.retracted && Boolean(m.body) && !bodyIsRedundantUrl
+    const retractedLabel = m.moderatedBy
+      ? `Moderated by ${m.moderatedBy}${m.moderationReason ? ` — ${m.moderationReason}` : ""}`
+      : "This message was retracted"
 
     return html`
       ${this.dateDivider ? html`<div class="date-divider"><span>${this.dateDivider}</span></div>` : nothing}
@@ -428,11 +611,19 @@ export class ChatMessage extends LitElement {
                     `
                   : nothing
               }
-              ${m.retracted ? html`<span>This message was retracted</span>` : nothing}
-              ${showBody ? html`<div class="body">${m.body}</div>` : nothing}
-              ${this.renderOob()}
+              ${m.retracted ? html`<span>${retractedLabel}</span>` : nothing}
+              ${
+                showBody
+                  ? m.unstyled
+                    ? html`<div class="body">${m.body}</div>`
+                    : html`<div class="body">${this.renderStyledBlocks(parseMessageStyling(m.body))}</div>`
+                  : nothing
+              }
+              ${hasSfs ? this.renderSfsAttachments() : this.renderOob()}
               <div class="meta">
                 ${m.edited && !m.retracted ? html`<span>(edited)</span>` : nothing}
+                ${m.occupantId ? html`<span class="badge" title=${`XEP-0421 Occupant ID: ${m.occupantId}`}>occ:${m.occupantId.slice(0, 6)}</span>` : nothing}
+                ${m.unstyled ? html`<span class="badge" title="XEP-0393 Unstyled">unstyled</span>` : nothing}
                 ${m.fromCarbon ? html`<span class="badge" title="Received via XEP-0280 Message Carbons">carbon</span>` : nothing}
                 ${m.isPrivate ? html`<span class="badge" title="XEP-0280 Private">private</span>` : nothing}
                 ${m.hints?.map((h) => html`<span class="badge" title="XEP-0334 Hint">${h}</span>`)}
@@ -461,6 +652,19 @@ export class ChatMessage extends LitElement {
                               <button class="action-btn" title="Edit (XEP-0308)" @click=${() => this.emit("edit-message", m)}>✎</button>
                               <button class="action-btn danger" title="Retract (XEP-0424)" @click=${() => this.emit("retract-message", m)}>
                                 🗑
+                              </button>
+                            `
+                          : nothing
+                      }
+                      ${
+                        this.canModerate && m.isGroupchat && m.stanzaId
+                          ? html`
+                              <button
+                                class="action-btn danger"
+                                title="Moderate / retract message as moderator (XEP-0425)"
+                                @click=${() => this.emit("moderate-message", m)}
+                              >
+                                🛡
                               </button>
                             `
                           : nothing

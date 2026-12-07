@@ -6,7 +6,7 @@ This document tracks the current implementation baseline of **Ideal Fortnight** 
 
 ## Current Baseline (Phases 1–4 Complete)
 
-The library builds cleanly as an ES module (`dist/index.js` + `dist/index.d.ts`) via `npm run build`, passes strict TypeScript checks across library, testjig, unit tests, and E2E suite (`npm run typecheck`), passes strict Biome checks with **0 errors and 0 warnings** (`npm run lint`), and passes **47 unit test suites / 202 tests** (`npm test`).
+The library builds cleanly as an ES module (`dist/index.js` + `dist/index.d.ts`) via `npm run build`, passes strict TypeScript checks across library, testjig, unit tests, and E2E suite (`npm run typecheck`), passes strict Biome checks with **0 errors and 0 warnings** (`npm run lint`), and passes **47 unit test suites / 203 tests** (`npm test`).
 
 ### Implemented & Verified
 

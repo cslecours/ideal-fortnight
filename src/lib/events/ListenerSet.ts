@@ -1,7 +1,17 @@
 export type Unsubscribe = () => void
 
+function reportListenerError(err: unknown): void {
+  if (typeof globalThis.reportError === "function") {
+    globalThis.reportError(err)
+  } else {
+    queueMicrotask(() => {
+      throw err
+    })
+  }
+}
+
 /**
- * Typed listener set managing callback registration, safe snapshot iteration, and bulk cleanup.
+ * Typed listener set managing callback registration, safe snapshot iteration, error isolation, and bulk cleanup.
  */
 export class ListenerSet<Args extends unknown[]> {
   private listeners = new Set<(...args: Args) => void>()
@@ -16,7 +26,11 @@ export class ListenerSet<Args extends unknown[]> {
   emit(...args: Args): void {
     for (const listener of [...this.listeners]) {
       if (this.listeners.has(listener)) {
-        listener(...args)
+        try {
+          listener(...args)
+        } catch (err) {
+          reportListenerError(err)
+        }
       }
     }
   }
